@@ -14,13 +14,11 @@ from auth_manager import AuthManager
 from bundler_core import (
     DEFAULT_IGNORE_DIRS, DOC_EXTS, IMAGE_EXTS,
     is_ai_essential_file, is_github_url, download_github_repo,
-    scan_project_metrics, bundle_selected_files, build_rag_chunks_json
+    scan_project_metrics, bundle_selected_files, build_rag_chunks_json,
+    export_selected_to_folder, unbundle_markdown_to_folder
 )
 from video_extractor import (
     extract_from_video_url, extract_from_local_video, build_video_chunks_json
-)
-from chatgpt_extractor import (
-    extract_chatgpt_share, build_chatgpt_chunks_json
 )
 
 
@@ -76,22 +74,6 @@ class VideoExtractWorker(QThread):
                     include_timestamps=self.include_timestamps
                 )
             self.finished.emit(result)
-        except Exception as e:
-            self.error.emit(str(e))
-
-
-class ChatGptFetchWorker(QThread):
-    finished = Signal(dict)
-    error = Signal(str)
-
-    def __init__(self, url: str):
-        super().__init__()
-        self.url = url
-
-    def run(self):
-        try:
-            res = extract_chatgpt_share(self.url)
-            self.finished.emit(res)
         except Exception as e:
             self.error.emit(str(e))
 
@@ -296,7 +278,7 @@ class WelcomePage(QWidget):
 
         subtitle = QLabel(
             "Convert code repositories, GitHub links, PDFs, Office docs, images, "
-            "Instagram Reels, videos, and shared ChatGPT links into clean AI-ready Markdown or RAG chunks."
+            "Instagram Reels, and videos into clean AI-ready Markdown, RAG chunks, or local folders."
         )
         subtitle.setAlignment(Qt.AlignCenter)
         subtitle.setWordWrap(True)
@@ -310,8 +292,8 @@ class WelcomePage(QWidget):
 
         for feat in [
             "⚡  AI Smart Mode — Filters core architecture & cuts token usage up to 50%",
-            "🌐  GitHub, PDF, Docs & OCR — Unified folder/file converter + RAG chunk builder",
-            "🎬  Video, Insta Reel & ChatGPT — Transcribe Reels/videos or extract shared GPT chats"
+            "🌐  GitHub, PDF, Docs & OCR — Unified folder/file converter, RAG chunks & folder export",
+            "🎬  Video & Insta Reel Extractor — Transcribe Reels, YouTube links & local .mp4 videos"
         ]:
             lbl = QLabel(feat)
             lbl.setStyleSheet("font-size: 13px; color: #1E293B; font-weight: 600; border: none;")
@@ -443,7 +425,7 @@ class AuthPage(QWidget):
 
         if signup:
             self.header_lbl.setText("Create an Account")
-            self.sub_lbl.setText("Sign up to start bundling code, docs & chats for AI.")
+            self.sub_lbl.setText("Sign up to start bundling code, docs & videos for AI.")
             self.submit_btn.setText("Sign Up")
             self.switch_btn.setText("Already have an account? Log In")
         else:
@@ -590,7 +572,7 @@ class FilesBundlerTab(QWidget):
         self.ascii_tree = InteractiveAsciiTree(self)
         left_layout.addWidget(self.ascii_tree, 1)
 
-        dl_lbl = QLabel("Download Path:")
+        dl_lbl = QLabel("Download / Export Path:")
         dl_lbl.setStyleSheet("font-weight: 600; font-size: 12px;")
         left_layout.addWidget(dl_lbl)
 
@@ -598,7 +580,7 @@ class FilesBundlerTab(QWidget):
         dl_row.setSpacing(6)
         self.download_path_input = QLineEdit()
         self.download_path_input.setReadOnly(True)
-        self.download_path_input.setPlaceholderText("Saved file path will appear here...")
+        self.download_path_input.setPlaceholderText("Saved file or folder path will appear here...")
 
         self.copy_path_btn = QPushButton("Copy")
         self.copy_path_btn.setFixedWidth(65)
@@ -634,12 +616,12 @@ class FilesBundlerTab(QWidget):
         self.data_panel.setReadOnly(True)
         self.data_panel.setFont(QFont("Consolas", 10))
         self.data_panel.setPlaceholderText(
-            "Load a GitHub repo, folder, PDF, Office doc, or image to convert it into AI-ready Markdown or RAG chunks..."
+            "Load a GitHub repo, folder, PDF, Office doc, or image to convert it into AI-ready Markdown, RAG chunks, or a local folder..."
         )
         right_layout.addWidget(self.data_panel, 1)
 
         bottom_row = QHBoxLayout()
-        bottom_row.setSpacing(8)
+        bottom_row.setSpacing(6)
 
         self.btn_clear = QPushButton("Clear All")
         self.btn_clear.clicked.connect(self.clear_all)
@@ -665,6 +647,12 @@ class FilesBundlerTab(QWidget):
         self.btn_dl_md.setObjectName("PrimaryBtn")
         self.btn_dl_md.clicked.connect(lambda: self.download_code("md"))
 
+        self.btn_save_folder = QPushButton("📁 Save as Folder")
+        self.btn_save_folder.setToolTip(
+            "Export selected GitHub/project files or unbundle Markdown into a real local folder"
+        )
+        self.btn_save_folder.clicked.connect(self.save_as_folder)
+
         bottom_row.addWidget(self.btn_clear)
         bottom_row.addWidget(self.btn_copy_all)
         bottom_row.addStretch()
@@ -673,11 +661,12 @@ class FilesBundlerTab(QWidget):
         bottom_row.addWidget(self.btn_tree_only)
         bottom_row.addWidget(self.btn_dl_txt)
         bottom_row.addWidget(self.btn_dl_md)
+        bottom_row.addWidget(self.btn_save_folder)
         right_layout.addLayout(bottom_row)
 
         splitter.addWidget(left_panel)
         splitter.addWidget(right_panel)
-        splitter.setSizes([410, 850])
+        splitter.setSizes([400, 880])
         main_layout.addWidget(splitter, 1)
 
     def cleanup_temp_github(self):
@@ -970,6 +959,49 @@ class FilesBundlerTab(QWidget):
             Path(save_path).write_text(self.current_output, encoding="utf-8")
             self.download_path_input.setText(save_path)
 
+    def save_as_folder(self):
+        dest_dir = QFileDialog.getExistingDirectory(self, "Choose Destination Folder to Export Into")
+        if not dest_dir:
+            return
+
+        # Case 1: Export loaded GitHub repo or source folder files into a real local directory
+        if self.root_path:
+            target_files, _ = self._get_target_files_and_label()
+            if not target_files:
+                QMessageBox.information(self, "No Files Selected", "Select at least one file in the tree first.")
+                return
+
+            folder_name = self.display_project_name.replace("/", "_")
+            out_folder, count = export_selected_to_folder(
+                str(self.root_path),
+                target_files,
+                dest_dir,
+                folder_name
+            )
+            self.download_path_input.setText(str(out_folder))
+            QMessageBox.information(
+                self,
+                "Folder Exported",
+                f"Successfully created folder with {count} files:\n{out_folder}"
+            )
+            return
+
+        # Case 2: Reconstruct folder from bundled Markdown text in the preview box
+        raw_text = self.data_panel.toPlainText().strip()
+        if raw_text:
+            try:
+                out_folder, count = unbundle_markdown_to_folder(raw_text, dest_dir, "Unbundled_Project")
+                self.download_path_input.setText(str(out_folder))
+                QMessageBox.information(
+                    self,
+                    "Unbundled to Folder",
+                    f"Reconstructed {count} files into:\n{out_folder}"
+                )
+            except Exception as e:
+                QMessageBox.warning(self, "Unbundle Error", str(e))
+        else:
+            QMessageBox.warning(self, "Nothing to Export", "Load a GitHub repository or folder first.")
+
     def copy_download_path(self):
         path_text = self.download_path_input.text().strip()
         if path_text:
@@ -1242,227 +1274,7 @@ class VideoReelExtractorTab(QWidget):
 
 
 # =====================================================================
-# PAGE 2C: CHATGPT SHARE LINK EXTRACTOR TAB
-# =====================================================================
-class ChatGptLinkTab(QWidget):
-    def __init__(self):
-        super().__init__()
-        self.current_title: str = "chatgpt_conversation"
-        self.current_output: str = ""
-        self.current_chunks_json: str = ""
-        self.setup_ui()
-
-    def setup_ui(self):
-        main_layout = QVBoxLayout(self)
-        main_layout.setContentsMargins(0, 0, 0, 0)
-        main_layout.setSpacing(10)
-
-        top_row = QHBoxLayout()
-        top_row.setSpacing(8)
-
-        self.url_input = QLineEdit()
-        self.url_input.setPlaceholderText(
-            "Paste public ChatGPT share link (https://chatgpt.com/share/...) & press Enter..."
-        )
-        self.url_input.returnPressed.connect(self.start_extraction)
-
-        self.extract_btn = QPushButton("💬 Extract ChatGPT Data")
-        self.extract_btn.setObjectName("PrimaryBtn")
-        self.extract_btn.setFixedWidth(195)
-        self.extract_btn.clicked.connect(self.start_extraction)
-
-        top_row.addWidget(self.url_input, 1)
-        top_row.addWidget(self.extract_btn)
-        main_layout.addLayout(top_row)
-
-        info_bar = QFrame()
-        info_bar.setObjectName("PanelFrame")
-        info_layout = QHBoxLayout(info_bar)
-        info_layout.setContentsMargins(12, 8, 12, 8)
-        self.status_lbl = QLabel(
-            "Tip: In ChatGPT, click 'Share' -> 'Create Link' (chatgpt.com/share/...) and paste it above."
-        )
-        self.status_lbl.setStyleSheet("color: #475569; font-weight: 600; background: transparent;")
-        info_layout.addWidget(self.status_lbl)
-        main_layout.addWidget(info_bar)
-
-        panel = QFrame()
-        panel.setObjectName("PanelFrame")
-        panel_layout = QVBoxLayout(panel)
-        panel_layout.setContentsMargins(12, 12, 12, 12)
-        panel_layout.setSpacing(10)
-
-        metrics_row = QHBoxLayout()
-        metrics_row.setSpacing(10)
-
-        self.lbl_msgs = QLabel("Messages: 0")
-        self.lbl_chunks = QLabel("Chunks: 0")
-        self.lbl_words = QLabel("Total Word: 0")
-        self.lbl_tokens = QLabel("Total Token: 0")
-
-        for lbl in (self.lbl_msgs, self.lbl_chunks, self.lbl_words, self.lbl_tokens):
-            lbl.setObjectName("MetricPill")
-            metrics_row.addWidget(lbl)
-
-        metrics_row.addStretch()
-
-        dl_lbl = QLabel("Saved Path:")
-        dl_lbl.setStyleSheet("font-weight: 600; background: transparent;")
-        self.saved_path_input = QLineEdit()
-        self.saved_path_input.setReadOnly(True)
-        self.saved_path_input.setFixedWidth(320)
-        self.saved_path_input.setPlaceholderText("Saved file path...")
-
-        copy_path_btn = QPushButton("Copy")
-        copy_path_btn.clicked.connect(self.copy_saved_path)
-
-        metrics_row.addWidget(dl_lbl)
-        metrics_row.addWidget(self.saved_path_input)
-        metrics_row.addWidget(copy_path_btn)
-        panel_layout.addLayout(metrics_row)
-
-        self.output_box = QTextEdit()
-        self.output_box.setReadOnly(True)
-        self.output_box.setFont(QFont("Consolas", 10))
-        self.output_box.setPlaceholderText(
-            "Extracted User prompts and ChatGPT responses will appear here in clean Markdown..."
-        )
-        panel_layout.addWidget(self.output_box, 1)
-
-        bottom_row = QHBoxLayout()
-        bottom_row.setSpacing(8)
-
-        btn_clear = QPushButton("Clear")
-        btn_clear.clicked.connect(self.clear_output)
-
-        btn_copy = QPushButton("Copy All")
-        btn_copy.clicked.connect(self.copy_output)
-
-        self.btn_convert_chunks = QPushButton("1. Convert to Chunks")
-        self.btn_convert_chunks.setObjectName("ChunkBtn")
-        self.btn_convert_chunks.clicked.connect(self.convert_to_chunks)
-
-        self.btn_download_chunks = QPushButton("2. Download Chunks (.json)")
-        self.btn_download_chunks.setEnabled(False)
-        self.btn_download_chunks.clicked.connect(self.download_chunks)
-
-        btn_dl_txt = QPushButton("Download .txt")
-        btn_dl_txt.clicked.connect(lambda: self.download_text("txt"))
-
-        btn_dl_md = QPushButton("Download .md")
-        btn_dl_md.setObjectName("PrimaryBtn")
-        btn_dl_md.clicked.connect(lambda: self.download_text("md"))
-
-        bottom_row.addWidget(btn_clear)
-        bottom_row.addWidget(btn_copy)
-        bottom_row.addStretch()
-        bottom_row.addWidget(self.btn_convert_chunks)
-        bottom_row.addWidget(self.btn_download_chunks)
-        bottom_row.addWidget(btn_dl_txt)
-        bottom_row.addWidget(btn_dl_md)
-        panel_layout.addLayout(bottom_row)
-
-        main_layout.addWidget(panel, 1)
-
-    def start_extraction(self):
-        url = self.url_input.text().strip()
-        if not url:
-            QMessageBox.warning(self, "URL Required", "Please paste a ChatGPT share link first.")
-            return
-
-        self.extract_btn.setEnabled(False)
-        self.status_lbl.setText("⏳ Fetching shared ChatGPT conversation...")
-        self.output_box.setPlainText(f"Fetching: {url} ...")
-
-        self.worker = ChatGptFetchWorker(url)
-        self.worker.finished.connect(self.on_done)
-        self.worker.error.connect(self.on_error)
-        self.worker.start()
-
-    def on_done(self, result: dict):
-        self.extract_btn.setEnabled(True)
-        self.current_title = re.sub(r"[^\w\-]+", "_", result["title"])[:50] or "chatgpt_chat"
-        self.current_output = result["content"]
-        self.current_chunks_json = ""
-        self.btn_download_chunks.setEnabled(False)
-
-        self.output_box.setPlainText(self.current_output)
-        self.lbl_msgs.setText(f"Messages: {result['message_count']}")
-        self.lbl_chunks.setText("Chunks: 0")
-        self.lbl_words.setText(f"Total Word: {result['word_count']:,}")
-        self.lbl_tokens.setText(f"Total Token: {result['est_tokens']:,}")
-        self.status_lbl.setText(f"✅ Extracted '{result['title']}' ({result['message_count']} messages)")
-
-    def on_error(self, err_msg: str):
-        self.extract_btn.setEnabled(True)
-        self.status_lbl.setText("❌ Extraction Failed")
-        self.output_box.clear()
-        QMessageBox.critical(self, "ChatGPT Extraction Error", err_msg)
-
-    def convert_to_chunks(self):
-        if not self.current_output:
-            QMessageBox.warning(self, "No Data", "Extract a ChatGPT link first.")
-            return
-
-        chunks_json = build_chatgpt_chunks_json(self.current_title, self.current_output)
-        parsed = json.loads(chunks_json)
-
-        self.current_chunks_json = chunks_json
-        self.current_output = chunks_json
-        self.output_box.setPlainText(chunks_json)
-
-        self.lbl_chunks.setText(f"Chunks: {len(parsed):,}")
-        self.lbl_words.setText(f"Total Word: {len(chunks_json.split()):,}")
-        self.lbl_tokens.setText(f"Total Token: {len(chunks_json) // 4:,}")
-        self.btn_download_chunks.setEnabled(True)
-
-    def download_chunks(self):
-        if not self.current_chunks_json:
-            self.convert_to_chunks()
-            if not self.current_chunks_json:
-                return
-        save_path, _ = QFileDialog.getSaveFileName(
-            self, "Save ChatGPT RAG Chunks", f"{self.current_title}_chunks.json", "JSON Files (*.json)"
-        )
-        if save_path:
-            Path(save_path).write_text(self.current_chunks_json, encoding="utf-8")
-            self.saved_path_input.setText(save_path)
-
-    def download_text(self, ext: str):
-        if not self.current_output:
-            QMessageBox.warning(self, "No Output", "Extract a ChatGPT link first.")
-            return
-        file_filter = "Text Files (*.txt)" if ext == "txt" else "Markdown Files (*.md)"
-        save_path, _ = QFileDialog.getSaveFileName(
-            self, f"Download .{ext}", f"{self.current_title}.{ext}", file_filter
-        )
-        if save_path:
-            Path(save_path).write_text(self.current_output, encoding="utf-8")
-            self.saved_path_input.setText(save_path)
-
-    def copy_output(self):
-        if self.current_output:
-            QApplication.clipboard().setText(self.current_output)
-            QMessageBox.information(self, "Copied", "ChatGPT conversation copied to clipboard!")
-
-    def copy_saved_path(self):
-        p = self.saved_path_input.text().strip()
-        if p:
-            QApplication.clipboard().setText(p)
-
-    def clear_output(self):
-        self.output_box.clear()
-        self.current_output = ""
-        self.current_chunks_json = ""
-        self.btn_download_chunks.setEnabled(False)
-        self.lbl_msgs.setText("Messages: 0")
-        self.lbl_chunks.setText("Chunks: 0")
-        self.lbl_words.setText("Total Word: 0")
-        self.lbl_tokens.setText("Total Token: 0")
-
-
-# =====================================================================
-# PAGE 2: UNIFIED WORKSPACE SHELL (TOP NAV: FILES vs VIDEO vs CHATGPT)
+# PAGE 2: UNIFIED WORKSPACE SHELL (TOP NAV: FILES vs VIDEO)
 # =====================================================================
 class FileBundlerWorkspace(QWidget):
     logout_requested = Signal()
@@ -1491,10 +1303,6 @@ class FileBundlerWorkspace(QWidget):
         self.nav_video_btn.setCheckable(True)
         self.nav_video_btn.clicked.connect(lambda: self.switch_tab(1))
 
-        self.nav_chatgpt_btn = QPushButton("💬 ChatGPT Link")
-        self.nav_chatgpt_btn.setCheckable(True)
-        self.nav_chatgpt_btn.clicked.connect(lambda: self.switch_tab(2))
-
         self.user_badge = QLabel("👤 Guest Mode")
         self.user_badge.setStyleSheet(
             "background-color: #EFF6FF; color: #1E40AF; border: 1px solid #BFDBFE; "
@@ -1508,7 +1316,6 @@ class FileBundlerWorkspace(QWidget):
         nav_bar.addSpacing(12)
         nav_bar.addWidget(self.nav_files_btn)
         nav_bar.addWidget(self.nav_video_btn)
-        nav_bar.addWidget(self.nav_chatgpt_btn)
         nav_bar.addStretch()
         nav_bar.addWidget(self.user_badge)
         nav_bar.addWidget(logout_btn)
@@ -1517,18 +1324,15 @@ class FileBundlerWorkspace(QWidget):
         self.inner_stack = QStackedWidget()
         self.files_tab = FilesBundlerTab()
         self.video_tab = VideoReelExtractorTab()
-        self.chatgpt_tab = ChatGptLinkTab()
 
-        self.inner_stack.addWidget(self.files_tab)    # Index 0
-        self.inner_stack.addWidget(self.video_tab)    # Index 1
-        self.inner_stack.addWidget(self.chatgpt_tab)  # Index 2
+        self.inner_stack.addWidget(self.files_tab)  # Index 0
+        self.inner_stack.addWidget(self.video_tab)  # Index 1
         layout.addWidget(self.inner_stack, 1)
 
     def switch_tab(self, index: int):
         self.inner_stack.setCurrentIndex(index)
         self.nav_files_btn.setChecked(index == 0)
         self.nav_video_btn.setChecked(index == 1)
-        self.nav_chatgpt_btn.setChecked(index == 2)
 
     def set_current_user(self, user: dict | None):
         if user:
@@ -1547,7 +1351,7 @@ class FileBundlerApp(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("FileBundler — Universal Data-to-AI Studio")
-        self.resize(1340, 840)
+        self.resize(1380, 840)
 
         self.auth_manager = AuthManager()
         self.stack = QStackedWidget()
@@ -1641,7 +1445,7 @@ class FileBundlerApp(QMainWindow):
                 background-color: #FFFFFF;
                 border: 1px solid #CBD5E1;
                 border-radius: 6px;
-                padding: 8px 12px;
+                padding: 8px 11px;
                 font-weight: 600;
             }
             QPushButton:hover { background-color: #F1F5F9; }

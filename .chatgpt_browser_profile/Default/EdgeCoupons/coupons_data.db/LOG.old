@@ -1,0 +1,5 @@
+2026/11/29-16:57:34.209 194c Creating DB C:\Project\FileBundler\.chatgpt_browser_profile\Default\EdgeCoupons/coupons_data.db since it was missing.
+2026/11/29-16:57:34.322 194c Reusing MANIFEST C:\Project\FileBundler\.chatgpt_browser_profile\Default\EdgeCoupons/coupons_data.db/MANIFEST-000001
+2026/11/29-16:57:35.114 72b8 Level-0 table #5: started
+2026/11/29-16:57:35.128 72b8 Level-0 table #5: 683284 bytes OK
+2026/11/29-16:57:35.133 72b8 Delete type=0 #3

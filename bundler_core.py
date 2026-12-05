@@ -8,7 +8,6 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-# Optional universal converters (graceful fallback if not installed)
 try:
     from markitdown import MarkItDown
     _MD_CONVERTER = MarkItDown()
@@ -33,7 +32,6 @@ DEFAULT_IGNORE_DIRS = {
     "bin", "obj", ".mvn", "ephemeral", "pods", ".pub-cache"
 }
 
-# Rich documents & images we now CONVERT instead of skipping!
 DOC_EXTS = {".pdf", ".docx", ".pptx", ".xlsx", ".xls", ".epub"}
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tiff"}
 
@@ -81,39 +79,47 @@ def parse_github_url(url: str) -> tuple[str, str, str | None]:
 
 
 def download_github_repo(url: str, github_token: str = "") -> tuple[Path, Path, str]:
+    """
+    Downloads a GitHub repository ZIP using GitHub's official zipball API
+    (automatically resolves the repo's default branch without 404 branch guessing).
+    """
     owner, repo, branch = parse_github_url(url)
-    branches_to_try = [branch] if branch else ["main", "master"]
 
     temp_dir = Path(tempfile.mkdtemp(prefix="filebundler_gh_"))
     zip_path = temp_dir / "repo.zip"
 
-    headers = {"User-Agent": "FileBundler-App"}
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) FileBundler/1.0",
+        "Accept": "application/vnd.github+json"
+    }
     if github_token.strip():
-        headers["Authorization"] = f"token {github_token.strip()}"
+        headers["Authorization"] = f"Bearer {github_token.strip()}"
 
-    downloaded = False
-    for br in branches_to_try:
-        zip_url = f"https://codeload.github.com/{owner}/{repo}/zip/refs/heads/{br}"
-        req = urllib.request.Request(zip_url, headers=headers)
-        try:
-            with urllib.request.urlopen(req, timeout=30) as resp, open(zip_path, "wb") as out_file:
-                shutil.copyfileobj(resp, out_file)
-            downloaded = True
-            break
-        except urllib.error.HTTPError as e:
-            if e.code == 404:
-                continue
-            shutil.rmtree(temp_dir, ignore_errors=True)
-            raise RuntimeError(f"GitHub HTTP Error {e.code}: {e.reason}")
-        except Exception as e:
-            shutil.rmtree(temp_dir, ignore_errors=True)
-            raise RuntimeError(f"Failed to connect to GitHub: {e}")
+    # Official zipball URL handles default branch automatically when branch is None
+    api_zip_url = f"https://api.github.com/repos/{owner}/{repo}/zipball"
+    if branch:
+        api_zip_url += f"/{branch}"
 
-    if not downloaded:
+    req = urllib.request.Request(api_zip_url, headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=35) as resp, open(zip_path, "wb") as out_file:
+            shutil.copyfileobj(resp, out_file)
+    except urllib.error.HTTPError as e:
         shutil.rmtree(temp_dir, ignore_errors=True)
-        raise RuntimeError(
-            f"Repository '{owner}/{repo}' not found (tried: {', '.join(branches_to_try)})."
-        )
+        if e.code == 404:
+            raise RuntimeError(
+                f"Repository '{owner}/{repo}' returned 404.\n"
+                "Verify the URL spelling and ensure the repository visibility is Public."
+            )
+        if e.code == 403:
+            raise RuntimeError(
+                "GitHub API rate limit exceeded (HTTP 403).\n"
+                "Wait a few minutes and try again."
+            )
+        raise RuntimeError(f"GitHub HTTP Error {e.code}: {e.reason}")
+    except Exception as e:
+        shutil.rmtree(temp_dir, ignore_errors=True)
+        raise RuntimeError(f"Failed to download from GitHub: {e}")
 
     extract_dir = temp_dir / "extracted"
     with zipfile.ZipFile(zip_path, "r") as zf:
@@ -125,7 +131,6 @@ def download_github_repo(url: str, github_token: str = "") -> tuple[Path, Path, 
 
 
 def is_supported_file(file_path: Path) -> bool:
-    """Checks if a file is readable text/code, a supported document (PDF/Office), or an OCR image."""
     ext = file_path.suffix.lower()
     if ext in DEFAULT_IGNORE_EXTS or file_path.name in DEFAULT_IGNORE_FILES:
         return False
@@ -141,16 +146,8 @@ def is_supported_file(file_path: Path) -> bool:
 
 
 def extract_ai_readable_text(file_path: Path) -> str:
-    """
-    Universal Data-to-AI Converter:
-    - PDFs -> Clean page-marked Markdown/text via PyMuPDF or MarkItDown
-    - DOCX/XLSX/PPTX -> Markdown tables & headings via MarkItDown
-    - Images -> OCR text extraction via RapidOCR or MarkItDown
-    - Code/Text -> UTF-8 source string
-    """
     ext = file_path.suffix.lower()
 
-    # 1. PDF Conversion
     if ext == ".pdf":
         if fitz is not None:
             pages_out = []
@@ -166,14 +163,12 @@ def extract_ai_readable_text(file_path: Path) -> str:
             return res.text_content or ""
         return "[PDF support requires: pip install pymupdf markitdown]"
 
-    # 2. Office Documents (.docx, .xlsx, .pptx, .epub)
     if ext in DOC_EXTS:
         if _MD_CONVERTER is not None:
             res = _MD_CONVERTER.convert(str(file_path))
             return res.text_content or ""
         return f"[{ext} conversion requires: pip install markitdown[all]]"
 
-    # 3. Images -> OCR
     if ext in IMAGE_EXTS:
         if _OCR_ENGINE is not None:
             result, _ = _OCR_ENGINE(str(file_path))
@@ -186,7 +181,6 @@ def extract_ai_readable_text(file_path: Path) -> str:
             return res.text_content or ""
         return "[Image OCR requires: pip install rapidocr-onnxruntime]"
 
-    # 4. Standard Code / Text / Markdown / JSON / CSV
     return file_path.read_text(encoding="utf-8", errors="replace")
 
 
@@ -210,10 +204,6 @@ def is_ai_essential_file(full_path: Path, root: Path) -> bool:
 
 
 def scan_project_metrics(target_path: str, include_images: bool = True) -> dict:
-    """
-    Scans either a single file OR an entire directory, converts documents/images,
-    and caches extracted text + word/token counts for instant bundling.
-    """
     target = Path(target_path).resolve()
     valid_files = []
     skipped_count = 0
@@ -363,10 +353,6 @@ def build_rag_chunks_json(
     chunk_words: int = 450,
     overlap_words: int = 50
 ) -> str:
-    """
-    Splits all selected files (PDFs, Docs, Images, Code) into overlapping RAG chunks
-    ready for Traccy / ChromaDB / LangChain ingestion.
-    """
     root = Path(target_path).resolve()
     cache = text_cache or {}
     records = []
@@ -396,3 +382,72 @@ def build_rag_chunks_json(
                 break
 
     return json.dumps(records, indent=2, ensure_ascii=False)
+
+def export_selected_to_folder(
+    target_path: str,
+    selected_files: list[Path],
+    destination_dir: str,
+    folder_name: str
+) -> tuple[Path, int]:
+    """
+    Copies all selected files from the loaded GitHub repo or source folder
+    into a clean, real local folder preserving exact subfolder paths.
+    Returns (created_folder_path, copied_file_count).
+    """
+    root = Path(target_path).resolve()
+    safe_folder = re.sub(r'[<>:"/\\|?*]+', "_", folder_name).strip() or "Exported_Project"
+    out_root = Path(destination_dir).resolve() / safe_folder
+    out_root.mkdir(parents=True, exist_ok=True)
+
+    copied = 0
+    if root.is_file():
+        shutil.copy2(root, out_root / root.name)
+        return out_root, 1
+
+    for src_file in selected_files:
+        if not src_file.exists() or not src_file.is_file():
+            continue
+        rel_path = src_file.relative_to(root)
+        dest_file = out_root / rel_path
+        dest_file.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src_file, dest_file)
+        copied += 1
+
+    return out_root, copied
+
+
+def unbundle_markdown_to_folder(markdown_text: str, destination_dir: str, project_name: str = "Unbundled_Project") -> tuple[Path, int]:
+    """
+    Parses a FileBundler Markdown export (### `path/to/file.ext` + fenced code block)
+    and reconstructs every subfolder and source file on disk.
+    Returns (created_folder_path, files_created_count).
+    """
+    safe_folder = re.sub(r'[<>:"/\\|?*]+', "_", project_name).strip() or "Unbundled_Project"
+    out_root = Path(destination_dir).resolve() / safe_folder
+    out_root.mkdir(parents=True, exist_ok=True)
+
+    # Matches: ### `relative/path/file.ext` followed by ```lang ... ```
+    pattern = re.compile(
+        r"^###\s+`([^`]+)`\s*\r?\n```[^\r\n]*\r?\n(.*?)\r?\n```",
+        re.MULTILINE | re.DOTALL
+    )
+
+    matches = pattern.findall(markdown_text)
+    if not matches:
+        raise ValueError(
+            "No bundled file blocks (### `path/to/file` + code block) were found in the text."
+        )
+
+    created_count = 0
+    for rel_str, code_body in matches:
+        # Prevent path traversal outside out_root
+        clean_rel = Path(rel_str.strip().lstrip("/\\"))
+        dest_file = (out_root / clean_rel).resolve()
+        if out_root not in dest_file.parents and dest_file != out_root:
+            continue
+
+        dest_file.parent.mkdir(parents=True, exist_ok=True)
+        dest_file.write_text(code_body + "\n", encoding="utf-8")
+        created_count += 1
+
+    return out_root, created_count

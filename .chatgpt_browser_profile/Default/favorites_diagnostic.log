@@ -1,0 +1,24 @@
+2026-11-29 11:27:01.866: [INFO] CurrentProfilePath: C:\Project\FileBundler\.chatgpt_browser_profile\Default
+2026-11-29 11:27:01.866: [INFO] Profiles total count: 1
+2026-11-29 11:27:01.866: [INFO] Profile: name=Profile 1 path=C:\Project\FileBundler\.chatgpt_browser_profile\Default lastActive=null
+2026-11-29 11:27:01.866: [INFO] LastUsedProfileDir: C:\Project\FileBundler\.chatgpt_browser_profile\Default
+2026-11-29 11:27:01.866: [INFO] VisibilityChanged: 0
+2026-11-29 11:27:01.988: [INFO] BookmarkNodeAdded, ABU: 0
+2026-11-29 11:27:01.989: [INFO] BookmarkNodeAdded, ABU: 0
+2026-11-29 11:27:01.989: [INFO] BookmarkNodeAdded, ABU: 0
+2026-11-29 11:27:01.990: [INFO] OnDoneLoading sync enabled: 0
+2026-11-29 11:27:01.990: [INFO] BookmarkModelLoaded, ids_reassigned: 0
+2026-11-29 11:27:01.990: [INFO] BookmarksLoadDropped droppedNodes=0
+2026-11-29 11:27:01.990: [INFO] BookmarksSnapshot Startup total=3 bar=3 other=0 mobile=0 showBar=0 showBarNTP=1
+2026-11-29 11:27:40.142: [INFO] BookmarksSnapshot Shutdown total=3 bar=3 other=0 mobile=0 showBar=0 showBarNTP=1
+2026-11-29 11:28:08.107: [INFO] CurrentProfilePath: C:\Project\FileBundler\.chatgpt_browser_profile\Default
+2026-11-29 11:28:08.107: [INFO] Profiles total count: 1
+2026-11-29 11:28:08.107: [INFO] Profile: name=Personal path=C:\Project\FileBundler\.chatgpt_browser_profile\Default lastActive=2026-11-29T11:27:33.911Z
+2026-11-29 11:28:08.107: [INFO] LastUsedProfileDir: C:\Project\FileBundler\.chatgpt_browser_profile\Default
+2026-11-29 11:28:08.107: [INFO] MostRecentlyActiveProfile: name=Personal path=C:\Project\FileBundler\.chatgpt_browser_profile\Default lastActive=2026-11-29T11:27:33.911Z
+2026-11-29 11:28:08.107: [INFO] VisibilityChanged: 0
+2026-11-29 11:28:08.222: [INFO] OnDoneLoading sync enabled: 0
+2026-11-29 11:28:08.222: [INFO] BookmarkModelLoaded, ids_reassigned: 0
+2026-11-29 11:28:08.222: [INFO] BookmarksLoadDropped droppedNodes=0
+2026-11-29 11:28:08.222: [INFO] BookmarksSnapshot Startup total=3 bar=3 other=0 mobile=0 showBar=0 showBarNTP=1
+2026-11-29 11:28:45.724: [INFO] BookmarksSnapshot Shutdown total=3 bar=3 other=0 mobile=0 showBar=0 showBarNTP=1

@@ -1,0 +1,6 @@
+2026/11/29-16:58:35.088 5520 Reusing MANIFEST C:\Project\FileBundler\.chatgpt_browser_profile\Default\EdgeCoupons/coupons_data.db/MANIFEST-000001
+2026/11/29-16:58:35.090 5520 Recovering log #4
+2026/11/29-16:58:35.099 5520 Reusing old log C:\Project\FileBundler\.chatgpt_browser_profile\Default\EdgeCoupons/coupons_data.db/000004.log 
+2026/11/29-16:58:35.198 4f50 Level-0 table #8: started
+2026/11/29-16:58:35.208 4f50 Level-0 table #8: 683444 bytes OK
+2026/11/29-16:58:35.218 4f50 Delete type=0 #4
