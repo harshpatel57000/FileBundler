@@ -33,6 +33,7 @@ HTML_UI = """<!DOCTYPE html>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>FileBundler — Turn Any Code, Doc, or Video into AI-Ready Data</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230F766E'/%3E%3Cpath d='M16 7L7 11.5L16 16L25 11.5L16 7Z' fill='%23FDE047'/%3E%3Cpath d='M7 16.5L16 21L25 16.5' stroke='%23FFFFFF' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3Cpath d='M7 21L16 25.5L25 21' stroke='%23A7F3D0' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E" />
   <style>
     :root {
       --bg: #FAFBF9;
@@ -203,7 +204,13 @@ HTML_UI = """<!DOCTYPE html>
 
   <header>
     <div class="brand">
-      <div class="brand-dot">⚡</div>
+      <div class="brand-dot" aria-hidden="true">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+          <path d="M12 3L3 7.5L12 12L21 7.5L12 3Z" fill="#FDE047"/>
+          <path d="M3 12L12 16.5L21 12" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M3 16.5L12 21L21 16.5" stroke="#A7F3D0" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
       <span>FileBundler</span>
     </div>
     <div class="header-hint">3 Simple Steps: Add Input → Pick Files → Download AI Data</div>
@@ -247,8 +254,7 @@ HTML_UI = """<!DOCTYPE html>
 
     <!-- Input Panel A: GitHub -->
     <div id="panelGithub" class="input-row">
-      <input type="text" id="githubUrl" placeholder="Paste GitHub URL here (e.g. https://github.com/harshpatel57000/FarmerExpenseTracker)" onkeydown="if(event.key==='Enter') loadGithub()" />
-      <button class="primary" id="btnLoadGithub" onclick="loadGithub()">Load Repository →</button>
+<input type="text" id="githubUrl" placeholder="Paste public GitHub URL here (e.g. https://github.com/username/repository)" onkeydown="if(event.key==='Enter') loadGithub()" />      <button class="primary" id="btnLoadGithub" onclick="loadGithub()">Load Repository →</button>
     </div>
 
     <!-- Input Panel B: Upload Files -->
