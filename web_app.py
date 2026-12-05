@@ -32,7 +32,17 @@ HTML_UI = """<!DOCTYPE html>
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>FileBundler — Turn Any Code, Doc, or Video into AI-Ready Data</title>
+  <title>FileBundler — GitHub Repo to AI Markdown, RAG Chunks &amp; Video Transcript Tool</title>
+  <meta name="description" content="FileBundler converts GitHub repositories, PDFs, Word/Excel documents, images (OCR), and Instagram Reels or videos into clean AI-ready Markdown, RAG JSON chunks, and folder path trees." />
+  <meta name="keywords" content="FileBundler, File Bundler, GitHub repo to Markdown, code to AI prompt, RAG chunking tool, PDF to Markdown, video transcript extractor, folder structure generator, LLM context builder" />
+  <meta name="robots" content="index, follow" />
+
+  <!-- Open Graph / Social Preview -->
+  <meta property="og:title" content="FileBundler — Universal Data-to-AI Studio" />
+  <meta property="og:description" content="Turn GitHub repos, documents, images, and videos into AI-ready Markdown, RAG JSON chunks, or project ZIPs in 3 simple steps." />
+  <meta property="og:url" content="https://filebundler.onrender.com" />
+  <meta property="og:type" content="website" />
+
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230F766E'/%3E%3Cpath d='M16 7L7 11.5L16 16L25 11.5L16 7Z' fill='%23FDE047'/%3E%3Cpath d='M7 16.5L16 21L25 16.5' stroke='%23FFFFFF' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3Cpath d='M7 21L16 25.5L25 21' stroke='%23A7F3D0' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E" />
   <style>
     :root {
@@ -90,7 +100,16 @@ HTML_UI = """<!DOCTYPE html>
       margin: 0 auto 14px; max-width: 760px; letter-spacing: -0.7px; line-height: 1.15;
     }
     .welcome-hero p {
-      color: var(--muted); font-size: 16px; max-width: 640px; margin: 0 auto 28px;
+      color: var(--muted); font-size: 16px; max-width: 640px; margin: 0 auto 24px;
+    }
+    .keyword-strip {
+      display: flex; flex-wrap: wrap; gap: 8px; justify-content: center;
+      max-width: 740px; margin: 0 auto 28px;
+    }
+    .kw-badge {
+      background: var(--surface); border: 1px solid var(--line);
+      color: var(--muted); font-size: 12px; font-weight: 700;
+      padding: 5px 12px; border-radius: 999px;
     }
     .welcome-cta-row {
       display: flex; flex-wrap: wrap; gap: 12px; justify-content: center;
@@ -273,9 +292,21 @@ HTML_UI = """<!DOCTYPE html>
       <span class="welcome-pill">Universal Data-to-AI Studio</span>
       <h1>Bundle Code, Docs &amp; Videos into Clean AI-Ready Context</h1>
       <p>
-        Convert public GitHub repositories, PDFs, Office documents, images, and video transcripts
-        into structured Markdown, RAG chunks, file path trees, or downloadable folders in seconds.
+        FileBundler converts public GitHub repositories, PDFs, Office documents, images, and video transcripts
+        into structured Markdown, RAG chunks, file path trees, or downloadable project folders in seconds.
       </p>
+
+      <div class="keyword-strip">
+        <span class="kw-badge">GitHub Repo to Markdown</span>
+        <span class="kw-badge">Code to AI Prompt</span>
+        <span class="kw-badge">RAG JSON Chunking</span>
+        <span class="kw-badge">PDF &amp; Office Extractor</span>
+        <span class="kw-badge">Image OCR</span>
+        <span class="kw-badge">Video &amp; Reel Transcripts</span>
+        <span class="kw-badge">File Path Structure Tree</span>
+        <span class="kw-badge">Markdown to Folder ZIP</span>
+      </div>
+
       <div class="welcome-cta-row">
         <button class="primary btn-lg" onclick="enterStudio('github')">Start Bundling Now →</button>
         <button class="btn-lg" onclick="enterStudio('files')">Upload Files &amp; Docs</button>
@@ -848,6 +879,25 @@ def _cleanup_old_sessions(max_keep: int = 12):
 @app.get("/", response_class=HTMLResponse)
 def home():
     return HTML_UI
+
+
+@app.get("/robots.txt", response_class=Response)
+def robots_txt():
+    content = "User-agent: *\nAllow: /\nSitemap: https://filebundler.onrender.com/sitemap.xml\n"
+    return Response(content=content, media_type="text/plain")
+
+
+@app.get("/sitemap.xml", response_class=Response)
+def sitemap_xml():
+    content = """<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>https://filebundler.onrender.com/</loc>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+  </url>
+</urlset>"""
+    return Response(content=content, media_type="application/xml")
 
 
 @app.post("/api/scan-github")
