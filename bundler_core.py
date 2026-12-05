@@ -80,46 +80,69 @@ def parse_github_url(url: str) -> tuple[str, str, str | None]:
 
 def download_github_repo(url: str, github_token: str = "") -> tuple[Path, Path, str]:
     """
-    Downloads a GitHub repository ZIP using GitHub's official zipball API
-    (automatically resolves the repo's default branch without 404 branch guessing).
+    Downloads a GitHub repository ZIP using codeload.github.com first
+    (avoids api.github.com shared-IP 403 rate limits on Render/cloud hosts),
+    with automatic fallback to GitHub's zipball API for custom default branches.
     """
     owner, repo, branch = parse_github_url(url)
 
     temp_dir = Path(tempfile.mkdtemp(prefix="filebundler_gh_"))
     zip_path = temp_dir / "repo.zip"
 
-    headers = {
+    token = github_token.strip() or os.environ.get("GITHUB_TOKEN", "").strip()
+    base_headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) FileBundler/1.0",
-        "Accept": "application/vnd.github+json"
     }
-    if github_token.strip():
-        headers["Authorization"] = f"Bearer {github_token.strip()}"
+    if token:
+        base_headers["Authorization"] = f"Bearer {token}"
 
-    # Official zipball URL handles default branch automatically when branch is None
-    api_zip_url = f"https://api.github.com/repos/{owner}/{repo}/zipball"
+    # Build candidate download URLs (codeload avoids the 60 req/hr API rate limit)
+    candidate_urls: list[tuple[str, dict]] = []
     if branch:
-        api_zip_url += f"/{branch}"
+        candidate_urls.append(
+            (f"https://codeload.github.com/{owner}/{repo}/zip/refs/heads/{branch}", base_headers)
+        )
+        candidate_urls.append(
+            (f"https://codeload.github.com/{owner}/{repo}/zip/refs/tags/{branch}", base_headers)
+        )
+    else:
+        for b in ("main", "master"):
+            candidate_urls.append(
+                (f"https://codeload.github.com/{owner}/{repo}/zip/refs/heads/{b}", base_headers)
+            )
 
-    req = urllib.request.Request(api_zip_url, headers=headers)
-    try:
-        with urllib.request.urlopen(req, timeout=35) as resp, open(zip_path, "wb") as out_file:
-            shutil.copyfileobj(resp, out_file)
-    except urllib.error.HTTPError as e:
+    # Final fallback: official API zipball (resolves custom default branches)
+    api_headers = {**base_headers, "Accept": "application/vnd.github+json"}
+    api_zip_url = f"https://api.github.com/repos/{owner}/{repo}/zipball" + (f"/{branch}" if branch else "")
+    candidate_urls.append((api_zip_url, api_headers))
+
+    downloaded = False
+    last_error = "Repository not found."
+
+    for target_url, req_headers in candidate_urls:
+        req = urllib.request.Request(target_url, headers=req_headers)
+        try:
+            with urllib.request.urlopen(req, timeout=35) as resp, open(zip_path, "wb") as out_file:
+                shutil.copyfileobj(resp, out_file)
+            downloaded = True
+            break
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                last_error = f"Repository '{owner}/{repo}' not found (404). Make sure it is Public."
+                continue
+            if e.code == 403:
+                last_error = (
+                    "GitHub rate limit exceeded (HTTP 403). "
+                    "Add a free GITHUB_TOKEN environment variable in Render Settings for 5,000 req/hr."
+                )
+                continue
+            last_error = f"GitHub HTTP Error {e.code}: {e.reason}"
+        except Exception as e:
+            last_error = f"Failed to download from GitHub: {e}"
+
+    if not downloaded:
         shutil.rmtree(temp_dir, ignore_errors=True)
-        if e.code == 404:
-            raise RuntimeError(
-                f"Repository '{owner}/{repo}' returned 404.\n"
-                "Verify the URL spelling and ensure the repository visibility is Public."
-            )
-        if e.code == 403:
-            raise RuntimeError(
-                "GitHub API rate limit exceeded (HTTP 403).\n"
-                "Wait a few minutes and try again."
-            )
-        raise RuntimeError(f"GitHub HTTP Error {e.code}: {e.reason}")
-    except Exception as e:
-        shutil.rmtree(temp_dir, ignore_errors=True)
-        raise RuntimeError(f"Failed to download from GitHub: {e}")
+        raise RuntimeError(last_error)
 
     extract_dir = temp_dir / "extracted"
     with zipfile.ZipFile(zip_path, "r") as zf:
