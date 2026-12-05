@@ -25,7 +25,7 @@ from video_extractor import (
     extract_from_video_url,
 )
 
-app = FastAPI(title="FileBundler — Guided 3-Step AI Studio")
+app = FastAPI(title="FileBundler — Universal Data-to-AI Studio")
 
 HTML_UI = """<!DOCTYPE html>
 <html lang="en">
@@ -61,14 +61,60 @@ HTML_UI = """<!DOCTYPE html>
       display: flex; align-items: center; justify-content: space-between;
       position: sticky; top: 0; z-index: 30;
     }
-    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 19px; }
-    .brand-dot {
-      width: 28px; height: 28px; border-radius: 8px; background: var(--emerald);
-      color: #FFF; display: grid; place-items: center; font-size: 15px;
+    .brand {
+      display: flex; align-items: center; gap: 10px;
+      font-weight: 800; font-size: 19px; cursor: pointer;
     }
+    .brand-dot {
+      width: 30px; height: 30px; border-radius: 8px; background: var(--emerald);
+      color: #FFF; display: grid; place-items: center;
+    }
+    .header-right { display: flex; align-items: center; gap: 12px; }
     .header-hint { font-size: 13px; color: var(--muted); font-weight: 600; }
 
-    /* Hero Banner */
+    /* Welcome Page */
+    .welcome-wrap {
+      max-width: 1040px; margin: 38px auto 48px; padding: 0 22px;
+    }
+    .welcome-hero {
+      background: var(--band); border-radius: 24px; padding: 48px 40px;
+      text-align: center; position: relative; overflow: hidden;
+    }
+    .welcome-pill {
+      display: inline-block; background: var(--amber-bg); color: var(--amber-ink);
+      font-weight: 800; font-size: 12px; padding: 5px 14px; border-radius: 999px;
+      letter-spacing: 0.5px; text-transform: uppercase; margin-bottom: 16px;
+    }
+    .welcome-hero h1 {
+      font-size: clamp(28px, 4.2vw, 44px); font-weight: 800;
+      margin: 0 auto 14px; max-width: 760px; letter-spacing: -0.7px; line-height: 1.15;
+    }
+    .welcome-hero p {
+      color: var(--muted); font-size: 16px; max-width: 640px; margin: 0 auto 28px;
+    }
+    .welcome-cta-row {
+      display: flex; flex-wrap: wrap; gap: 12px; justify-content: center;
+    }
+    .btn-lg {
+      padding: 14px 26px; font-size: 15px; border-radius: 12px; font-weight: 700;
+    }
+    .welcome-features {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 14px; margin-top: 24px;
+    }
+    .wf-card {
+      background: var(--surface); border: 1px solid var(--line);
+      border-radius: 16px; padding: 20px; text-align: left;
+    }
+    .wf-icon {
+      width: 36px; height: 36px; border-radius: 10px; background: var(--mint-bg);
+      color: var(--emerald); display: grid; place-items: center;
+      font-size: 18px; margin-bottom: 10px;
+    }
+    .wf-card h3 { margin: 0 0 6px; font-size: 15.5px; font-weight: 800; }
+    .wf-card p { margin: 0; font-size: 13px; color: var(--muted); }
+
+    /* Studio Hero Banner */
     .hero {
       max-width: 1060px; margin: 26px auto 12px; padding: 0 20px;
     }
@@ -78,7 +124,7 @@ HTML_UI = """<!DOCTYPE html>
     }
     .hero p { margin: 0; color: var(--muted); font-size: 15px; }
 
-    /* Open Tonal Step Bands (No Boxy Borders) */
+    /* Open Tonal Step Bands */
     .step-band {
       max-width: 1060px; margin: 18px auto; padding: 24px 26px;
       background: var(--band); border-radius: 18px;
@@ -203,7 +249,7 @@ HTML_UI = """<!DOCTYPE html>
 <body>
 
   <header>
-    <div class="brand">
+    <div class="brand" onclick="showWelcomePage()">
       <div class="brand-dot" aria-hidden="true">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
           <path d="M12 3L3 7.5L12 12L21 7.5L12 3Z" fill="#FDE047"/>
@@ -213,162 +259,206 @@ HTML_UI = """<!DOCTYPE html>
       </div>
       <span>FileBundler</span>
     </div>
-    <div class="header-hint">3 Simple Steps: Add Input → Pick Files → Download AI Data</div>
+    <div class="header-right">
+      <span class="header-hint" id="headerHint">Universal Data-to-AI Studio</span>
+      <button id="btnBackWelcome" class="hidden" style="padding:7px 13px; font-size:12.5px;" onclick="showWelcomePage()">← Welcome Page</button>
+    </div>
   </header>
 
-  <section class="hero">
-    <h1>Turn Any Project, Document, or Video into AI-Ready Data</h1>
-    <p>Follow the 3 guided steps below—no technical setup required.</p>
-  </section>
+  <!-- ========================================================= -->
+  <!-- WELCOME PAGE                                              -->
+  <!-- ========================================================= -->
+  <main id="welcomePage" class="welcome-wrap">
+    <div class="welcome-hero">
+      <span class="welcome-pill">Universal Data-to-AI Studio</span>
+      <h1>Bundle Code, Docs &amp; Videos into Clean AI-Ready Context</h1>
+      <p>
+        Convert public GitHub repositories, PDFs, Office documents, images, and video transcripts
+        into structured Markdown, RAG chunks, file path trees, or downloadable folders in seconds.
+      </p>
+      <div class="welcome-cta-row">
+        <button class="primary btn-lg" onclick="enterStudio('github')">Start Bundling Now →</button>
+        <button class="btn-lg" onclick="enterStudio('files')">Upload Files &amp; Docs</button>
+      </div>
+    </div>
+
+    <div class="welcome-features">
+      <div class="wf-card">
+        <div class="wf-icon">🌐</div>
+        <h3>GitHub &amp; Smart AI Filter</h3>
+        <p>Load any public GitHub repo, pick specific files with checkboxes, and trim token usage automatically.</p>
+      </div>
+      <div class="wf-card">
+        <div class="wf-icon">📄</div>
+        <h3>PDF, Office &amp; Image OCR</h3>
+        <p>Drop PDFs, Word, Excel, or screenshots to extract clean, structured text ready for any LLM prompt.</p>
+      </div>
+      <div class="wf-card">
+        <div class="wf-icon">🎬</div>
+        <h3>Video &amp; Reel Transcripts</h3>
+        <p>Extract captions and speech transcripts from video links or local audio/video recordings.</p>
+      </div>
+      <div class="wf-card">
+        <div class="wf-icon">🌳</div>
+        <h3>Flexible Exports &amp; Folders</h3>
+        <p>Download AI Markdown, RAG JSON chunks, file path structure trees, or unpack Markdown back into a ZIP folder.</p>
+      </div>
+    </div>
+  </main>
 
   <!-- ========================================================= -->
-  <!-- STEP 1: WHAT DO YOU WANT TO ADD?                          -->
+  <!-- 3-STEP WORKSPACE STUDIO                                   -->
   <!-- ========================================================= -->
-  <section class="step-band">
-    <div class="step-header">
-      <span class="step-badge">Step 1</span>
-      <div>
-        <h2 class="step-title">What do you want to add?</h2>
-        <p class="step-sub">Choose your source type below and load your files or link.</p>
-      </div>
-    </div>
+  <div id="studioPage" class="hidden">
+    <section class="hero">
+      <h1>Turn Any Project, Document, or Video into AI-Ready Data</h1>
+      <p>Follow the 3 guided steps below—no technical setup required.</p>
+    </section>
 
-    <div class="source-grid">
-      <div class="choice-pill active" id="srcGithub" onclick="selectSourceType('github')">
-        <span class="choice-title">🌐 GitHub Repository</span>
-        <span class="choice-desc">Paste any public GitHub project link</span>
+    <!-- STEP 1: WHAT DO YOU WANT TO ADD? -->
+    <section class="step-band">
+      <div class="step-header">
+        <span class="step-badge">Step 1</span>
+        <div>
+          <h2 class="step-title">What do you want to add?</h2>
+          <p class="step-sub">Choose your source type below and load your files or link.</p>
+        </div>
       </div>
-      <div class="choice-pill" id="srcFiles" onclick="selectSourceType('files')">
-        <span class="choice-title">📄 Local Files & Docs</span>
-        <span class="choice-desc">Upload PDFs, Word, Excel, Images, or Code</span>
-      </div>
-      <div class="choice-pill" id="srcVideo" onclick="selectSourceType('video')">
-        <span class="choice-title">🎬 Video or Insta Reel</span>
-        <span class="choice-desc">Extract captions & speech transcript</span>
-      </div>
-      <div class="choice-pill" id="srcUnbundle" onclick="selectSourceType('unbundle')">
-        <span class="choice-title">📦 Bundled Markdown (.md)</span>
-        <span class="choice-desc">Convert a single .md file back into a folder</span>
-      </div>
-    </div>
 
-    <!-- Input Panel A: GitHub -->
-    <div id="panelGithub" class="input-row">
-<input type="text" id="githubUrl" placeholder="Paste public GitHub URL here (e.g. https://github.com/username/repository)" onkeydown="if(event.key==='Enter') loadGithub()" />      <button class="primary" id="btnLoadGithub" onclick="loadGithub()">Load Repository →</button>
-    </div>
-
-    <!-- Input Panel B: Upload Files -->
-    <div id="panelFiles" class="hidden">
-      <div class="drop-area" id="dropZone" onclick="document.getElementById('localFilesInput').click()">
-        <strong>📂 Click here to choose files — or drag & drop them here</strong>
-        <div style="font-size:12.5px; color:var(--muted); margin-top:4px;">Supports .pdf, .docx, .xlsx, .png/.jpg (OCR), .py, .java, .dart, .js, .md, and more</div>
-        <input type="file" id="localFilesInput" multiple class="hidden" onchange="uploadLocalFiles()" />
+      <div class="source-grid">
+        <div class="choice-pill active" id="srcGithub" onclick="selectSourceType('github')">
+          <span class="choice-title">🌐 GitHub Repository</span>
+          <span class="choice-desc">Paste any public GitHub project link</span>
+        </div>
+        <div class="choice-pill" id="srcFiles" onclick="selectSourceType('files')">
+          <span class="choice-title">📄 Local Files &amp; Docs</span>
+          <span class="choice-desc">Upload PDFs, Word, Excel, Images, or Code</span>
+        </div>
+        <div class="choice-pill" id="srcVideo" onclick="selectSourceType('video')">
+          <span class="choice-title">🎬 Video or Insta Reel</span>
+          <span class="choice-desc">Extract captions &amp; speech transcript</span>
+        </div>
+        <div class="choice-pill" id="srcUnbundle" onclick="selectSourceType('unbundle')">
+          <span class="choice-title">📦 Bundled Markdown (.md)</span>
+          <span class="choice-desc">Convert a single .md file back into a folder</span>
+        </div>
       </div>
-    </div>
 
-    <!-- Input Panel C: Video / Reel -->
-    <div id="panelVideo" class="hidden">
-      <div class="input-row" style="margin-bottom:10px;">
-        <input type="text" id="videoUrl" placeholder="Paste Instagram Reel URL or YouTube link..." onkeydown="if(event.key==='Enter') loadVideoUrl()" />
-        <select id="whisperModel" style="max-width:170px;">
-          <option value="tiny">Fast (tiny)</option>
-          <option value="base" selected>Balanced (base)</option>
-          <option value="small">Accurate (small)</option>
-        </select>
-        <button class="primary" id="btnLoadVideo" onclick="loadVideoUrl()">Extract Video →</button>
+      <!-- Input Panel A: GitHub -->
+      <div id="panelGithub" class="input-row">
+        <input type="text" id="githubUrl" placeholder="Paste public GitHub URL here (e.g. https://github.com/username/repository)" onkeydown="if(event.key==='Enter') loadGithub()" />
+        <button class="primary" id="btnLoadGithub" onclick="loadGithub()">Load Repository →</button>
       </div>
-      <div class="drop-area" style="padding:14px;" onclick="document.getElementById('localVideoInput').click()">
-        <span>🎥 Or click here to upload a local video/audio file (.mp4, .mkv, .mov, .mp3)</span>
-        <input type="file" id="localVideoInput" accept="video/*,audio/*" class="hidden" onchange="uploadLocalVideo()" />
-      </div>
-    </div>
 
-    <!-- Input Panel D: Unbundle Markdown -->
-    <div id="panelUnbundle" class="hidden">
-      <div class="input-row" style="margin-bottom:8px;">
-        <input type="text" id="unbundleFolderName" value="Reconstructed_Project" placeholder="Output folder name..." style="max-width:280px;" />
-        <button class="primary" onclick="downloadUnbundledZip()">📁 Convert & Download Folder (.zip)</button>
+      <!-- Input Panel B: Upload Files -->
+      <div id="panelFiles" class="hidden">
+        <div class="drop-area" id="dropZone" onclick="document.getElementById('localFilesInput').click()">
+          <strong>📂 Click here to choose files — or drag &amp; drop them here</strong>
+          <div style="font-size:12.5px; color:var(--muted); margin-top:4px;">Supports .pdf, .docx, .xlsx, .png/.jpg (OCR), .py, .java, .dart, .js, .md, and more</div>
+          <input type="file" id="localFilesInput" multiple class="hidden" onchange="uploadLocalFiles()" />
+        </div>
       </div>
-      <textarea id="unbundleMdInput" style="height:160px;" placeholder="Paste your bundled Markdown text (containing ### `path/to/file.ext` code blocks) here..."></textarea>
-    </div>
 
-    <div class="status-msg" id="step1Status"></div>
-  </section>
-
-  <!-- ========================================================= -->
-  <!-- STEP 2: WHICH FILES DO YOU WANT TO INCLUDE?               -->
-  <!-- ========================================================= -->
-  <section class="step-band alt" id="step2Section">
-    <div class="step-header">
-      <span class="step-badge">Step 2</span>
-      <div>
-        <h2 class="step-title">Which files do you want to include?</h2>
-        <p class="step-sub">Use Smart AI Filter to save tokens, include everything, or check specific files manually.</p>
+      <!-- Input Panel C: Video / Reel -->
+      <div id="panelVideo" class="hidden">
+        <div class="input-row" style="margin-bottom:10px;">
+          <input type="text" id="videoUrl" placeholder="Paste Instagram Reel URL or YouTube link..." onkeydown="if(event.key==='Enter') loadVideoUrl()" />
+          <select id="whisperModel" style="max-width:170px;">
+            <option value="tiny">Fast (tiny)</option>
+            <option value="base" selected>Balanced (base)</option>
+            <option value="small">Accurate (small)</option>
+          </select>
+          <button class="primary" id="btnLoadVideo" onclick="loadVideoUrl()">Extract Video →</button>
+        </div>
+        <div class="drop-area" style="padding:14px;" onclick="document.getElementById('localVideoInput').click()">
+          <span>🎥 Or click here to upload a local video/audio file (.mp4, .mkv, .mov, .mp3)</span>
+          <input type="file" id="localVideoInput" accept="video/*,audio/*" class="hidden" onchange="uploadLocalVideo()" />
+        </div>
       </div>
-    </div>
 
-    <div class="filter-modes">
-      <button class="mode-btn active" id="modeAiBtn" onclick="applySelectionMode('ai')">⚡ Smart AI Filter (Recommended)</button>
-      <button class="mode-btn" id="modeAllBtn" onclick="applySelectionMode('all')">📦 Include Everything</button>
-      <button class="mode-btn" id="modeCustomBtn" onclick="applySelectionMode('custom')">☑️ Pick Specific Files Manually</button>
-      <input type="text" id="fileSearchInput" placeholder="🔍 Filter files by name..." oninput="renderFileList()" style="max-width:260px; padding:8px 12px;" />
-    </div>
+      <!-- Input Panel D: Unbundle Markdown -->
+      <div id="panelUnbundle" class="hidden">
+        <div class="input-row" style="margin-bottom:8px;">
+          <input type="text" id="unbundleFolderName" value="Reconstructed_Project" placeholder="Output folder name..." style="max-width:280px;" />
+          <button class="primary" onclick="downloadUnbundledZip()">📁 Convert &amp; Download Folder (.zip)</button>
+        </div>
+        <textarea id="unbundleMdInput" style="height:160px;" placeholder="Paste your bundled Markdown text (containing ### `path/to/file.ext` code blocks) here..."></textarea>
+      </div>
 
-    <div class="tree-container" id="fileTreeContainer">
-      <div style="color:var(--muted); font-size:13.5px; padding:12px;">
-        Load a GitHub repository or upload files in <strong>Step 1</strong> to see and select your files here.
-      </div>
-    </div>
+      <div class="status-msg" id="step1Status"></div>
+    </section>
 
-    <div class="live-summary" id="liveSummaryBar">
-      <span>Selected Files: 0 / 0</span>
-      <span>Words: 0</span>
-      <span>Estimated Tokens: ~0</span>
-    </div>
-  </section>
+    <!-- STEP 2: WHICH FILES DO YOU WANT TO INCLUDE? -->
+    <section class="step-band alt" id="step2Section">
+      <div class="step-header">
+        <span class="step-badge">Step 2</span>
+        <div>
+          <h2 class="step-title">Which files do you want to include?</h2>
+          <p class="step-sub">Use Smart AI Filter to save tokens, include everything, or check specific files manually.</p>
+        </div>
+      </div>
 
-  <!-- ========================================================= -->
-  <!-- STEP 3: WHAT OUTPUT FORMAT DO YOU NEED?                   -->
-  <!-- ========================================================= -->
-  <section class="step-band">
-    <div class="step-header">
-      <span class="step-badge">Step 3</span>
-      <div>
-        <h2 class="step-title">What output format do you need?</h2>
-        <p class="step-sub">Pick how you want your data formatted, preview it live, and copy or download.</p>
+      <div class="filter-modes">
+        <button class="mode-btn active" id="modeAiBtn" onclick="applySelectionMode('ai')">⚡ Smart AI Filter (Recommended)</button>
+        <button class="mode-btn" id="modeAllBtn" onclick="applySelectionMode('all')">📦 Include Everything</button>
+        <button class="mode-btn" id="modeCustomBtn" onclick="applySelectionMode('custom')">☑️ Pick Specific Files Manually</button>
+        <input type="text" id="fileSearchInput" placeholder="🔍 Filter files by name..." oninput="renderFileList()" style="max-width:260px; padding:8px 12px;" />
       </div>
-    </div>
 
-    <div class="format-grid">
-      <div class="choice-pill active" id="fmtMd" onclick="selectOutputFormat('md')">
-        <span class="choice-title">📝 AI Markdown (.md)</span>
-        <span class="choice-desc">Best for ChatGPT, Claude & Gemini prompts</span>
+      <div class="tree-container" id="fileTreeContainer">
+        <div style="color:var(--muted); font-size:13.5px; padding:12px;">
+          Load a GitHub repository or upload files in <strong>Step 1</strong> to see and select your files here.
+        </div>
       </div>
-      <div class="choice-pill" id="fmtChunks" onclick="selectOutputFormat('chunks')">
-        <span class="choice-title">🧩 RAG JSON Chunks (.json)</span>
-        <span class="choice-desc">450-word overlapping chunks for vector DBs</span>
-      </div>
-      <div class="choice-pill" id="fmtTree" onclick="selectOutputFormat('tree')">
-        <span class="choice-title">🌳 File Path Structure Only</span>
-        <span class="choice-desc">Clean folder & file hierarchy tree (.txt)</span>
-      </div>
-      <div class="choice-pill" id="fmtTxt" onclick="selectOutputFormat('txt')">
-        <span class="choice-title">📄 Plain Text (.txt)</span>
-        <span class="choice-desc">Universal plain text bundle</span>
-      </div>
-      <div class="choice-pill" id="fmtZip" onclick="selectOutputFormat('zip')">
-        <span class="choice-title">📁 Project Folder (.zip)</span>
-        <span class="choice-desc">Download selected files as a real folder</span>
-      </div>
-    </div>
 
-    <textarea id="outputPreview" readonly placeholder="Your converted output (Markdown, RAG Chunks, or File Path Structure) will appear here..."></textarea>
+      <div class="live-summary" id="liveSummaryBar">
+        <span>Selected Files: 0 / 0</span>
+        <span>Words: 0</span>
+        <span>Estimated Tokens: ~0</span>
+      </div>
+    </section>
 
-    <div class="action-bar">
-      <button onclick="copyOutput()">📋 Copy Output</button>
-      <button class="primary" id="btnDownloadMain" onclick="downloadCurrentOutput()">⬇️ Download Output File</button>
-    </div>
-  </section>
+    <!-- STEP 3: WHAT OUTPUT FORMAT DO YOU NEED? -->
+    <section class="step-band">
+      <div class="step-header">
+        <span class="step-badge">Step 3</span>
+        <div>
+          <h2 class="step-title">What output format do you need?</h2>
+          <p class="step-sub">Pick how you want your data formatted, preview it live, and copy or download.</p>
+        </div>
+      </div>
+
+      <div class="format-grid">
+        <div class="choice-pill active" id="fmtMd" onclick="selectOutputFormat('md')">
+          <span class="choice-title">📝 AI Markdown (.md)</span>
+          <span class="choice-desc">Best for ChatGPT, Claude &amp; Gemini prompts</span>
+        </div>
+        <div class="choice-pill" id="fmtChunks" onclick="selectOutputFormat('chunks')">
+          <span class="choice-title">🧩 RAG JSON Chunks (.json)</span>
+          <span class="choice-desc">450-word overlapping chunks for vector DBs</span>
+        </div>
+        <div class="choice-pill" id="fmtTree" onclick="selectOutputFormat('tree')">
+          <span class="choice-title">🌳 File Path Structure Only</span>
+          <span class="choice-desc">Clean folder &amp; file hierarchy tree (.txt)</span>
+        </div>
+        <div class="choice-pill" id="fmtTxt" onclick="selectOutputFormat('txt')">
+          <span class="choice-title">📄 Plain Text (.txt)</span>
+          <span class="choice-desc">Universal plain text bundle</span>
+        </div>
+        <div class="choice-pill" id="fmtZip" onclick="selectOutputFormat('zip')">
+          <span class="choice-title">📁 Project Folder (.zip)</span>
+          <span class="choice-desc">Download selected files as a real folder</span>
+        </div>
+      </div>
+
+      <textarea id="outputPreview" readonly placeholder="Your converted output (Markdown, RAG Chunks, or File Path Structure) will appear here..."></textarea>
+
+      <div class="action-bar">
+        <button onclick="copyOutput()">📋 Copy Output</button>
+        <button class="primary" id="btnDownloadMain" onclick="downloadCurrentOutput()">⬇️ Download Markdown (.md)</button>
+      </div>
+    </section>
+  </div>
 
   <div id="toast"></div>
 
@@ -377,10 +467,9 @@ HTML_UI = """<!DOCTYPE html>
     let currentSelectionMode = 'ai';
     let currentOutputFormat = 'md';
 
-    // Holds loaded session data from backend
     let sessionId = null;
     let projectName = 'FileBundler_Export';
-    let loadedFiles = []; // [{rel_path, words, tokens, is_ai, selected}]
+    let loadedFiles = [];
     let currentOutputText = '';
 
     function showToast(msg) {
@@ -388,6 +477,24 @@ HTML_UI = """<!DOCTYPE html>
       t.innerText = msg;
       t.classList.add('show');
       setTimeout(() => t.classList.remove('show'), 2800);
+    }
+
+    // Page Switching: Welcome <-> 3-Step Studio
+    function showWelcomePage() {
+      document.getElementById('welcomePage').classList.remove('hidden');
+      document.getElementById('studioPage').classList.add('hidden');
+      document.getElementById('btnBackWelcome').classList.add('hidden');
+      document.getElementById('headerHint').innerText = 'Universal Data-to-AI Studio';
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function enterStudio(initialSource = 'github') {
+      document.getElementById('welcomePage').classList.add('hidden');
+      document.getElementById('studioPage').classList.remove('hidden');
+      document.getElementById('btnBackWelcome').classList.remove('hidden');
+      document.getElementById('headerHint').innerText = '3 Simple Steps: Add Input → Pick Files → Download AI Data';
+      selectSourceType(initialSource);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
     // Step 1: Switch Source Type
@@ -625,7 +732,6 @@ HTML_UI = """<!DOCTYPE html>
     async function regenerateOutput() {
       const box = document.getElementById('outputPreview');
 
-      // Handle Video Transcript chunking when no file session exists
       if (!sessionId) {
         if (!currentOutputText) return;
         if (currentOutputFormat === 'chunks') {
@@ -727,7 +833,6 @@ HTML_UI = """<!DOCTYPE html>
 </html>
 """
 
-# In-memory session registry for active scanned repos/uploads
 SESSIONS: dict[str, dict] = {}
 
 
@@ -889,7 +994,6 @@ def api_render_session(
             )
         }
 
-    # Default: 'md' or 'txt'
     res = bundle_selected_files(
         str(root_path),
         target_files,
