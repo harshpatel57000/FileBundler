@@ -1,16 +1,20 @@
+import io
 import json
+import re
 import shutil
 import tempfile
+import zipfile
 from pathlib import Path
+
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import HTMLResponse, Response
 import uvicorn
 
-from auth_manager import AuthManager
 from bundler_core import (
     build_rag_chunks_json,
     bundle_selected_files,
     download_github_repo,
+    generate_tree_from_files,
     is_ai_essential_file,
     is_github_url,
     scan_project_metrics,
@@ -21,297 +25,713 @@ from video_extractor import (
     extract_from_video_url,
 )
 
-app = FastAPI(title="FileBundler Web")
-auth_manager = AuthManager()
+app = FastAPI(title="FileBundler — Guided 3-Step AI Studio")
 
 HTML_UI = """<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>FileBundler — Chrome Web Studio</title>
+  <title>FileBundler — Turn Any Code, Doc, or Video into AI-Ready Data</title>
   <style>
-    * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
-    body { margin: 0; background: #F8FAFC; color: #0F172A; }
+    :root {
+      --bg: #FAFBF9;
+      --band: #F1F6F3;
+      --surface: #FFFFFF;
+      --ink: #132A1E;
+      --muted: #52665A;
+      --emerald: #0F766E;
+      --emerald-hover: #0D5E58;
+      --mint-bg: #ECFDF5;
+      --mint-border: #A7F3D0;
+      --amber-bg: #FEF3C7;
+      --amber-ink: #B45309;
+      --line: #E2E8E4;
+    }
+    * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--ink); line-height: 1.5; }
+
+    /* Minimal Top Header */
     header {
-      background: #FFFFFF; border-bottom: 1px solid #CBD5E1;
-      padding: 12px 20px; display: flex; flex-wrap: wrap;
-      align-items: center; justify-content: space-between; gap: 10px;
+      background: rgba(250, 251, 249, 0.92);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--line);
+      padding: 14px 28px;
+      display: flex; align-items: center; justify-content: space-between;
+      position: sticky; top: 0; z-index: 30;
     }
-    .brand { font-size: 18px; font-weight: 800; color: #0F172A; }
-    .tabs { display: flex; gap: 8px; }
-    .tab-btn {
-      padding: 8px 14px; border: 1px solid #CBD5E1; border-radius: 6px;
-      background: #FFF; font-weight: 600; cursor: pointer;
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 19px; }
+    .brand-dot {
+      width: 28px; height: 28px; border-radius: 8px; background: var(--emerald);
+      color: #FFF; display: grid; place-items: center; font-size: 15px;
     }
-    .tab-btn.active { background: #F3E8FF; border: 2px solid #7C3AED; color: #6D28D9; }
-    .container { max-width: 1180px; margin: 18px auto; padding: 0 14px; }
-    .card {
-      background: #FFF; border: 1px solid #CBD5E1; border-radius: 10px;
-      padding: 16px; margin-bottom: 14px;
+    .header-hint { font-size: 13px; color: var(--muted); font-weight: 600; }
+
+    /* Hero Banner */
+    .hero {
+      max-width: 1060px; margin: 26px auto 12px; padding: 0 20px;
     }
-    .row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+    .hero h1 {
+      font-size: clamp(24px, 3.2vw, 34px); font-weight: 800;
+      margin: 0 0 6px; letter-spacing: -0.5px; color: var(--ink);
+    }
+    .hero p { margin: 0; color: var(--muted); font-size: 15px; }
+
+    /* Open Tonal Step Bands (No Boxy Borders) */
+    .step-band {
+      max-width: 1060px; margin: 18px auto; padding: 24px 26px;
+      background: var(--band); border-radius: 18px;
+    }
+    .step-band.alt { background: var(--surface); border: 1px solid var(--line); }
+
+    .step-header {
+      display: flex; align-items: center; gap: 12px; margin-bottom: 16px;
+    }
+    .step-badge {
+      background: var(--amber-bg); color: var(--amber-ink);
+      font-weight: 800; font-size: 12px; padding: 4px 11px;
+      border-radius: 999px; letter-spacing: 0.4px; text-transform: uppercase;
+    }
+    .step-title { font-size: 18px; font-weight: 800; margin: 0; }
+    .step-sub { font-size: 13.5px; color: var(--muted); margin: 2px 0 0; }
+
+    /* Source Type Pills */
+    .source-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 10px; margin-bottom: 16px;
+    }
+    .choice-pill {
+      background: var(--surface); padding: 13px 15px; border-radius: 12px;
+      cursor: pointer; border: 2px solid transparent;
+      transition: all 0.15s ease; text-align: left;
+    }
+    .choice-pill:hover { background: #F8FAF9; }
+    .choice-pill.active {
+      background: var(--mint-bg); border-color: var(--emerald);
+    }
+    .choice-title { font-weight: 700; font-size: 14px; display: block; color: var(--ink); }
+    .choice-desc { font-size: 12px; color: var(--muted); display: block; margin-top: 2px; }
+
+    /* Inputs & Buttons */
+    .input-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
     input[type="text"], select {
-      flex: 1; min-width: 220px; padding: 9px 12px;
-      border: 1px solid #CBD5E1; border-radius: 6px; font-size: 14px;
+      flex: 1; min-width: 240px; padding: 12px 15px;
+      border-radius: 10px; border: 1px solid #CBD5CE;
+      background: var(--surface); font-size: 14px; color: var(--ink);
     }
-    button.primary {
-      background: #2563EB; color: #FFF; border: none;
-      padding: 9px 16px; border-radius: 6px; font-weight: 600; cursor: pointer;
+    input:focus, select:focus, textarea:focus { outline: none; border-color: var(--emerald); }
+
+    button {
+      padding: 11px 18px; border-radius: 10px; font-weight: 700; font-size: 13.5px;
+      cursor: pointer; border: none; background: #E2ECE6; color: var(--ink);
+      transition: all 0.15s ease;
     }
-    button.primary:hover { background: #1D4ED8; }
-    button.chunk {
-      background: #F3E8FF; color: #6D28D9; border: 1px solid #C084FC;
-      padding: 9px 14px; border-radius: 6px; font-weight: 600; cursor: pointer;
+    button:hover:not(:disabled) { background: #D3E2D9; }
+    button.primary { background: var(--emerald); color: #FFFFFF; }
+    button.primary:hover:not(:disabled) { background: var(--emerald-hover); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    /* Drop Zone */
+    .drop-area {
+      background: var(--surface); border-radius: 12px; padding: 22px;
+      text-align: center; cursor: pointer; border: 2px dashed #9DB5A6;
+      transition: all 0.15s ease;
     }
-    button.secondary {
-      background: #FFF; color: #0F172A; border: 1px solid #CBD5E1;
-      padding: 9px 14px; border-radius: 6px; font-weight: 600; cursor: pointer;
+    .drop-area:hover, .drop-area.dragover {
+      background: var(--mint-bg); border-color: var(--emerald);
     }
-    button:disabled { opacity: 0.5; cursor: not-allowed; }
-    .pills { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
-    .pill {
-      background: #F1F5F9; border: 1px solid #CBD5E1; border-radius: 6px;
-      padding: 5px 10px; font-weight: 700; font-size: 12.5px;
+
+    /* Step 2: File Selection Controls */
+    .filter-modes {
+      display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px;
+    }
+    .mode-btn {
+      background: var(--surface); color: var(--ink); padding: 9px 14px;
+      border-radius: 999px; font-size: 13px; border: 1.5px solid transparent;
+    }
+    .mode-btn.active {
+      background: var(--mint-bg); border-color: var(--emerald); color: var(--emerald);
+    }
+
+    .tree-container {
+      background: var(--surface); border-radius: 12px; padding: 12px 14px;
+      max-height: 280px; overflow-y: auto;
+    }
+    .tree-row {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 6px 8px; border-radius: 7px; font-size: 13px;
+    }
+    .tree-row:hover { background: #F4F8F6; }
+    .tree-left { display: flex; align-items: center; gap: 9px; font-family: Consolas, monospace; }
+    .tree-meta { font-size: 11.5px; color: var(--muted); font-family: Consolas, monospace; }
+    .ai-tag {
+      background: var(--amber-bg); color: var(--amber-ink);
+      font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 999px;
+      font-family: 'Segoe UI', sans-serif;
+    }
+
+    .live-summary {
+      margin-top: 12px; display: flex; flex-wrap: wrap; gap: 14px;
+      font-size: 13px; font-weight: 700; color: var(--emerald);
+    }
+
+    /* Step 3: Output Format Cards & Preview */
+    .format-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 10px; margin-bottom: 16px;
     }
     textarea {
-      width: 100%; height: 420px; font-family: Consolas, monospace;
-      font-size: 12.5px; padding: 12px; border: 1px solid #CBD5E1;
-      border-radius: 6px; resize: vertical;
+      width: 100%; height: 340px; border-radius: 12px; border: 1px solid var(--line);
+      background: #F8FAF9; padding: 14px; font-family: Consolas, monospace;
+      font-size: 12.5px; color: var(--ink); resize: vertical;
     }
-    .hidden { display: none; }
-    .status { font-size: 13px; font-weight: 600; color: #475569; margin-bottom: 8px; }
+    .action-bar {
+      display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; align-items: center;
+    }
+    .status-msg { font-size: 13px; font-weight: 600; color: var(--emerald); margin-top: 10px; }
+    .hidden { display: none !important; }
+
+    #toast {
+      position: fixed; bottom: 22px; right: 22px; background: var(--ink); color: #FFF;
+      padding: 11px 18px; border-radius: 10px; font-weight: 600; font-size: 13.5px;
+      opacity: 0; pointer-events: none; transition: opacity 0.25s ease; z-index: 99;
+    }
+    #toast.show { opacity: 1; }
   </style>
 </head>
 <body>
+
   <header>
-    <div class="brand">FileBundler <span style="font-size:12px;color:#2563EB;">Chrome Web</span></div>
-    <div class="tabs">
-      <button class="tab-btn active" id="tabFilesBtn" onclick="switchTab('files')">📁 Files, Repos & Docs</button>
-      <button class="tab-btn" id="tabVideoBtn" onclick="switchTab('video')">🎬 Video & Insta Reel</button>
+    <div class="brand">
+      <div class="brand-dot">⚡</div>
+      <span>FileBundler</span>
     </div>
+    <div class="header-hint">3 Simple Steps: Add Input → Pick Files → Download AI Data</div>
   </header>
 
-  <div class="container">
-    <!-- FILES / GITHUB / DOCS TAB -->
-    <div id="filesSection" class="card">
-      <div class="row">
-        <input type="text" id="sourceUrl" placeholder="Paste GitHub URL (https://github.com/user/repo) or local PC path..." />
-        <select id="modeSelect" style="max-width: 190px;">
-          <option value="ai">AI Required Data</option>
-          <option value="all">All Data</option>
-        </select>
-        <button class="primary" id="btnRunSource" onclick="processSource()">Generate AI Data</button>
-      </div>
-      <div class="row">
-        <input type="file" id="uploadFiles" multiple />
-        <button class="secondary" onclick="uploadAndBundle()">Upload & Convert Files (PDF/Doc/Image/Code)</button>
-      </div>
-      <div class="status" id="filesStatus">Ready — Paste a GitHub URL or upload files.</div>
-      <div class="pills">
-        <div class="pill" id="pIncluded">Included: 0</div>
-        <div class="pill" id="pChunks">Chunks: 0</div>
-        <div class="pill" id="pWords">Words: 0</div>
-        <div class="pill" id="pTokens">Tokens: 0</div>
-      </div>
-      <textarea id="filesOutput" readonly placeholder="AI-ready Markdown or RAG JSON chunks will appear here..."></textarea>
-      <div class="row" style="margin-top:10px;">
-        <button class="secondary" onclick="copyText('filesOutput')">Copy All</button>
-        <button class="chunk" onclick="convertToChunks('files')">1. Convert to Chunks</button>
-        <button class="secondary" id="btnDlFilesChunks" disabled onclick="downloadChunks('files')">2. Download Chunks (.json)</button>
-        <button class="primary" onclick="downloadFile('filesOutput', 'filebundler_export.md')">Download .md</button>
+  <section class="hero">
+    <h1>Turn Any Project, Document, or Video into AI-Ready Data</h1>
+    <p>Follow the 3 guided steps below—no technical setup required.</p>
+  </section>
+
+  <!-- ========================================================= -->
+  <!-- STEP 1: WHAT DO YOU WANT TO ADD?                          -->
+  <!-- ========================================================= -->
+  <section class="step-band">
+    <div class="step-header">
+      <span class="step-badge">Step 1</span>
+      <div>
+        <h2 class="step-title">What do you want to add?</h2>
+        <p class="step-sub">Choose your source type below and load your files or link.</p>
       </div>
     </div>
 
-    <!-- VIDEO / INSTA REEL TAB -->
-    <div id="videoSection" class="card hidden">
-      <div class="row">
-        <input type="text" id="videoUrl" placeholder="Paste Instagram Reel URL, YouTube URL, or upload local video below..." />
-        <select id="whisperModel" style="max-width: 165px;">
-          <option value="tiny">Whisper: tiny</option>
-          <option value="base" selected>Whisper: base</option>
-          <option value="small">Whisper: small</option>
-        </select>
-        <button class="primary" id="btnRunVideo" onclick="processVideoUrl()">🎬 Extract Video</button>
+    <div class="source-grid">
+      <div class="choice-pill active" id="srcGithub" onclick="selectSourceType('github')">
+        <span class="choice-title">🌐 GitHub Repository</span>
+        <span class="choice-desc">Paste any public GitHub project link</span>
       </div>
-      <div class="row">
-        <input type="file" id="uploadVideo" accept="video/*,audio/*" />
-        <button class="secondary" onclick="uploadAndTranscribe()">Transcribe Local Video</button>
+      <div class="choice-pill" id="srcFiles" onclick="selectSourceType('files')">
+        <span class="choice-title">📄 Local Files & Docs</span>
+        <span class="choice-desc">Upload PDFs, Word, Excel, Images, or Code</span>
       </div>
-      <div class="status" id="videoStatus">Ready — Supports Instagram Reels, YouTube & local MP4/MKV/MOV.</div>
-      <div class="pills">
-        <div class="pill" id="vChunks">Chunks: 0</div>
-        <div class="pill" id="vWords">Words: 0</div>
-        <div class="pill" id="vTokens">Tokens: 0</div>
+      <div class="choice-pill" id="srcVideo" onclick="selectSourceType('video')">
+        <span class="choice-title">🎬 Video or Insta Reel</span>
+        <span class="choice-desc">Extract captions & speech transcript</span>
       </div>
-      <textarea id="videoOutput" readonly placeholder="Extracted video caption and Whisper transcript will appear here..."></textarea>
-      <div class="row" style="margin-top:10px;">
-        <button class="secondary" onclick="copyText('videoOutput')">Copy All</button>
-        <button class="chunk" onclick="convertToChunks('video')">1. Convert to Chunks</button>
-        <button class="secondary" id="btnDlVideoChunks" disabled onclick="downloadChunks('video')">2. Download Chunks (.json)</button>
-        <button class="primary" onclick="downloadFile('videoOutput', 'video_transcript.md')">Download .md</button>
+      <div class="choice-pill" id="srcUnbundle" onclick="selectSourceType('unbundle')">
+        <span class="choice-title">📦 Bundled Markdown (.md)</span>
+        <span class="choice-desc">Convert a single .md file back into a folder</span>
       </div>
     </div>
-  </div>
+
+    <!-- Input Panel A: GitHub -->
+    <div id="panelGithub" class="input-row">
+      <input type="text" id="githubUrl" placeholder="Paste GitHub URL here (e.g. https://github.com/harshpatel57000/FarmerExpenseTracker)" onkeydown="if(event.key==='Enter') loadGithub()" />
+      <button class="primary" id="btnLoadGithub" onclick="loadGithub()">Load Repository →</button>
+    </div>
+
+    <!-- Input Panel B: Upload Files -->
+    <div id="panelFiles" class="hidden">
+      <div class="drop-area" id="dropZone" onclick="document.getElementById('localFilesInput').click()">
+        <strong>📂 Click here to choose files — or drag & drop them here</strong>
+        <div style="font-size:12.5px; color:var(--muted); margin-top:4px;">Supports .pdf, .docx, .xlsx, .png/.jpg (OCR), .py, .java, .dart, .js, .md, and more</div>
+        <input type="file" id="localFilesInput" multiple class="hidden" onchange="uploadLocalFiles()" />
+      </div>
+    </div>
+
+    <!-- Input Panel C: Video / Reel -->
+    <div id="panelVideo" class="hidden">
+      <div class="input-row" style="margin-bottom:10px;">
+        <input type="text" id="videoUrl" placeholder="Paste Instagram Reel URL or YouTube link..." onkeydown="if(event.key==='Enter') loadVideoUrl()" />
+        <select id="whisperModel" style="max-width:170px;">
+          <option value="tiny">Fast (tiny)</option>
+          <option value="base" selected>Balanced (base)</option>
+          <option value="small">Accurate (small)</option>
+        </select>
+        <button class="primary" id="btnLoadVideo" onclick="loadVideoUrl()">Extract Video →</button>
+      </div>
+      <div class="drop-area" style="padding:14px;" onclick="document.getElementById('localVideoInput').click()">
+        <span>🎥 Or click here to upload a local video/audio file (.mp4, .mkv, .mov, .mp3)</span>
+        <input type="file" id="localVideoInput" accept="video/*,audio/*" class="hidden" onchange="uploadLocalVideo()" />
+      </div>
+    </div>
+
+    <!-- Input Panel D: Unbundle Markdown -->
+    <div id="panelUnbundle" class="hidden">
+      <div class="input-row" style="margin-bottom:8px;">
+        <input type="text" id="unbundleFolderName" value="Reconstructed_Project" placeholder="Output folder name..." style="max-width:280px;" />
+        <button class="primary" onclick="downloadUnbundledZip()">📁 Convert & Download Folder (.zip)</button>
+      </div>
+      <textarea id="unbundleMdInput" style="height:160px;" placeholder="Paste your bundled Markdown text (containing ### `path/to/file.ext` code blocks) here..."></textarea>
+    </div>
+
+    <div class="status-msg" id="step1Status"></div>
+  </section>
+
+  <!-- ========================================================= -->
+  <!-- STEP 2: WHICH FILES DO YOU WANT TO INCLUDE?               -->
+  <!-- ========================================================= -->
+  <section class="step-band alt" id="step2Section">
+    <div class="step-header">
+      <span class="step-badge">Step 2</span>
+      <div>
+        <h2 class="step-title">Which files do you want to include?</h2>
+        <p class="step-sub">Use Smart AI Filter to save tokens, include everything, or check specific files manually.</p>
+      </div>
+    </div>
+
+    <div class="filter-modes">
+      <button class="mode-btn active" id="modeAiBtn" onclick="applySelectionMode('ai')">⚡ Smart AI Filter (Recommended)</button>
+      <button class="mode-btn" id="modeAllBtn" onclick="applySelectionMode('all')">📦 Include Everything</button>
+      <button class="mode-btn" id="modeCustomBtn" onclick="applySelectionMode('custom')">☑️ Pick Specific Files Manually</button>
+      <input type="text" id="fileSearchInput" placeholder="🔍 Filter files by name..." oninput="renderFileList()" style="max-width:260px; padding:8px 12px;" />
+    </div>
+
+    <div class="tree-container" id="fileTreeContainer">
+      <div style="color:var(--muted); font-size:13.5px; padding:12px;">
+        Load a GitHub repository or upload files in <strong>Step 1</strong> to see and select your files here.
+      </div>
+    </div>
+
+    <div class="live-summary" id="liveSummaryBar">
+      <span>Selected Files: 0 / 0</span>
+      <span>Words: 0</span>
+      <span>Estimated Tokens: ~0</span>
+    </div>
+  </section>
+
+  <!-- ========================================================= -->
+  <!-- STEP 3: WHAT OUTPUT FORMAT DO YOU NEED?                   -->
+  <!-- ========================================================= -->
+  <section class="step-band">
+    <div class="step-header">
+      <span class="step-badge">Step 3</span>
+      <div>
+        <h2 class="step-title">What output format do you need?</h2>
+        <p class="step-sub">Pick how you want your data formatted, preview it live, and copy or download.</p>
+      </div>
+    </div>
+
+    <div class="format-grid">
+      <div class="choice-pill active" id="fmtMd" onclick="selectOutputFormat('md')">
+        <span class="choice-title">📝 AI Markdown (.md)</span>
+        <span class="choice-desc">Best for ChatGPT, Claude & Gemini prompts</span>
+      </div>
+      <div class="choice-pill" id="fmtChunks" onclick="selectOutputFormat('chunks')">
+        <span class="choice-title">🧩 RAG JSON Chunks (.json)</span>
+        <span class="choice-desc">450-word overlapping chunks for vector DBs</span>
+      </div>
+      <div class="choice-pill" id="fmtTree" onclick="selectOutputFormat('tree')">
+        <span class="choice-title">🌳 File Path Structure Only</span>
+        <span class="choice-desc">Clean folder & file hierarchy tree (.txt)</span>
+      </div>
+      <div class="choice-pill" id="fmtTxt" onclick="selectOutputFormat('txt')">
+        <span class="choice-title">📄 Plain Text (.txt)</span>
+        <span class="choice-desc">Universal plain text bundle</span>
+      </div>
+      <div class="choice-pill" id="fmtZip" onclick="selectOutputFormat('zip')">
+        <span class="choice-title">📁 Project Folder (.zip)</span>
+        <span class="choice-desc">Download selected files as a real folder</span>
+      </div>
+    </div>
+
+    <textarea id="outputPreview" readonly placeholder="Your converted output (Markdown, RAG Chunks, or File Path Structure) will appear here..."></textarea>
+
+    <div class="action-bar">
+      <button onclick="copyOutput()">📋 Copy Output</button>
+      <button class="primary" id="btnDownloadMain" onclick="downloadCurrentOutput()">⬇️ Download Output File</button>
+    </div>
+  </section>
+
+  <div id="toast"></div>
 
   <script>
-    let filesChunksJson = "";
-    let videoChunksJson = "";
+    let currentSourceType = 'github';
+    let currentSelectionMode = 'ai';
+    let currentOutputFormat = 'md';
 
-    function switchTab(tab) {
-      document.getElementById('filesSection').classList.toggle('hidden', tab !== 'files');
-      document.getElementById('videoSection').classList.toggle('hidden', tab !== 'video');
-      document.getElementById('tabFilesBtn').classList.toggle('active', tab === 'files');
-      document.getElementById('tabVideoBtn').classList.toggle('active', tab === 'video');
+    // Holds loaded session data from backend
+    let sessionId = null;
+    let projectName = 'FileBundler_Export';
+    let loadedFiles = []; // [{rel_path, words, tokens, is_ai, selected}]
+    let currentOutputText = '';
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.innerText = msg;
+      t.classList.add('show');
+      setTimeout(() => t.classList.remove('show'), 2800);
     }
 
-    async function processSource() {
-      const source = document.getElementById('sourceUrl').value.trim();
-      const mode = document.getElementById('modeSelect').value;
-      if (!source) return alert("Enter a GitHub URL or folder path first.");
+    // Step 1: Switch Source Type
+    function selectSourceType(type) {
+      currentSourceType = type;
+      ['github', 'files', 'video', 'unbundle'].forEach(t => {
+        document.getElementById('src' + t.charAt(0).toUpperCase() + t.slice(1)).classList.toggle('active', t === type);
+        document.getElementById('panel' + t.charAt(0).toUpperCase() + t.slice(1)).classList.toggle('hidden', t !== type);
+      });
+      document.getElementById('step2Section').classList.toggle('hidden', type === 'video' || type === 'unbundle');
+    }
 
-      document.getElementById('filesStatus').innerText = "⏳ Fetching & bundling...";
-      filesChunksJson = "";
-      document.getElementById('btnDlFilesChunks').disabled = true;
-
-      const fd = new FormData();
-      fd.append("source", source);
-      fd.append("mode", mode);
-
-      const res = await fetch("/api/bundle-source", { method: "POST", body: fd });
-      const data = await res.json();
-      if (!res.ok) {
-        document.getElementById('filesStatus').innerText = "❌ Error";
-        return alert(data.detail || "Failed to process source.");
+    // Drag & drop support
+    const dropZone = document.getElementById('dropZone');
+    dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+    dropZone.addEventListener('drop', e => {
+      e.preventDefault();
+      dropZone.classList.remove('dragover');
+      if (e.dataTransfer.files.length) {
+        document.getElementById('localFilesInput').files = e.dataTransfer.files;
+        uploadLocalFiles();
       }
+    });
 
-      document.getElementById('filesOutput').value = data.content;
-      document.getElementById('pIncluded').innerText = "Included: " + data.included_count;
-      document.getElementById('pChunks').innerText = "Chunks: 0";
-      document.getElementById('pWords').innerText = "Words: " + data.total_words.toLocaleString();
-      document.getElementById('pTokens').innerText = "Tokens: " + data.total_tokens.toLocaleString();
-      document.getElementById('filesStatus').innerText = "✅ Done!";
+    // Load GitHub Repo
+    async function loadGithub() {
+      const url = document.getElementById('githubUrl').value.trim();
+      if (!url) return showToast('Please paste a GitHub repository link first.');
+
+      const btn = document.getElementById('btnLoadGithub');
+      const status = document.getElementById('step1Status');
+      btn.disabled = true;
+      status.innerText = '⏳ Downloading and scanning repository files...';
+
+      try {
+        const fd = new FormData();
+        fd.append('source', url);
+        const res = await fetch('/api/scan-github', { method: 'POST', body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Failed to load repository.');
+
+        sessionId = data.session_id;
+        projectName = data.project_name.replace('/', '_');
+        loadedFiles = data.files.map(f => ({ ...f, selected: f.is_ai }));
+        currentSelectionMode = 'ai';
+        updateModeButtons();
+        renderFileList();
+        status.innerText = `✅ Loaded ${data.project_name} (${loadedFiles.length} valid files found).`;
+        await regenerateOutput();
+      } catch (err) {
+        status.innerText = '';
+        alert(err.message);
+      } finally {
+        btn.disabled = false;
+      }
     }
 
-    async function uploadAndBundle() {
-      const input = document.getElementById('uploadFiles');
-      if (!input.files.length) return alert("Select one or more files first.");
+    // Upload Local Files
+    async function uploadLocalFiles() {
+      const input = document.getElementById('localFilesInput');
+      if (!input.files.length) return;
 
-      document.getElementById('filesStatus').innerText = "⏳ Converting uploaded files...";
-      const fd = new FormData();
-      for (const f of input.files) fd.append("files", f);
+      const status = document.getElementById('step1Status');
+      status.innerText = `⏳ Scanning & converting ${input.files.length} uploaded file(s)...`;
 
-      const res = await fetch("/api/upload-bundle", { method: "POST", body: fd });
-      const data = await res.json();
-      if (!res.ok) return alert(data.detail || "Upload failed.");
+      try {
+        const fd = new FormData();
+        for (const f of input.files) fd.append('files', f);
+        const res = await fetch('/api/scan-upload', { method: 'POST', body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Upload failed.');
 
-      document.getElementById('filesOutput').value = data.content;
-      document.getElementById('pIncluded').innerText = "Included: " + data.included_count;
-      document.getElementById('pWords').innerText = "Words: " + data.total_words.toLocaleString();
-      document.getElementById('pTokens').innerText = "Tokens: " + data.total_tokens.toLocaleString();
-      document.getElementById('filesStatus').innerText = "✅ Files converted!";
+        sessionId = data.session_id;
+        projectName = 'Uploaded_Bundle';
+        loadedFiles = data.files.map(f => ({ ...f, selected: true }));
+        currentSelectionMode = 'all';
+        updateModeButtons();
+        renderFileList();
+        status.innerText = `✅ Converted ${loadedFiles.length} file(s).`;
+        await regenerateOutput();
+      } catch (err) {
+        status.innerText = '';
+        alert(err.message);
+      }
     }
 
-    async function processVideoUrl() {
+    // Video & Reel Extraction
+    async function loadVideoUrl() {
       const url = document.getElementById('videoUrl').value.trim();
       const model = document.getElementById('whisperModel').value;
-      if (!url) return alert("Paste a Reel or YouTube link first.");
+      if (!url) return showToast('Paste an Instagram Reel or YouTube URL first.');
 
-      document.getElementById('videoStatus').innerText = "⏳ Downloading & transcribing with Whisper...";
-      videoChunksJson = "";
-      document.getElementById('btnDlVideoChunks').disabled = true;
+      const btn = document.getElementById('btnLoadVideo');
+      const status = document.getElementById('step1Status');
+      btn.disabled = true;
+      status.innerText = '⏳ Downloading audio & transcribing with Whisper AI...';
 
-      const fd = new FormData();
-      fd.append("url", url);
-      fd.append("model_size", model);
+      try {
+        const fd = new FormData();
+        fd.append('url', url);
+        fd.append('model_size', model);
+        const res = await fetch('/api/extract-video-url', { method: 'POST', body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Video extraction failed.');
 
-      const res = await fetch("/api/extract-video-url", { method: "POST", body: fd });
-      const data = await res.json();
-      if (!res.ok) {
-        document.getElementById('videoStatus').innerText = "❌ Error";
-        return alert(data.detail || "Video extraction failed.");
+        sessionId = null;
+        projectName = 'video_transcript';
+        currentOutputText = data.content;
+        document.getElementById('outputPreview').value = currentOutputText;
+        status.innerText = `✅ Video extracted (${data.word_count.toLocaleString()} words).`;
+        if (currentOutputFormat === 'chunks') await regenerateOutput();
+      } catch (err) {
+        status.innerText = '';
+        alert(err.message);
+      } finally {
+        btn.disabled = false;
       }
-
-      document.getElementById('videoOutput').value = data.content;
-      document.getElementById('vWords').innerText = "Words: " + data.word_count.toLocaleString();
-      document.getElementById('vTokens').innerText = "Tokens: " + data.est_tokens.toLocaleString();
-      document.getElementById('videoStatus').innerText = "✅ Extraction complete!";
     }
 
-    async function uploadAndTranscribe() {
-      const input = document.getElementById('uploadVideo');
+    async function uploadLocalVideo() {
+      const input = document.getElementById('localVideoInput');
       const model = document.getElementById('whisperModel').value;
-      if (!input.files.length) return alert("Choose a video file first.");
+      if (!input.files.length) return;
 
-      document.getElementById('videoStatus').innerText = "⏳ Transcribing uploaded video...";
-      const fd = new FormData();
-      fd.append("file", input.files[0]);
-      fd.append("model_size", model);
+      const status = document.getElementById('step1Status');
+      status.innerText = '⏳ Transcribing uploaded video...';
 
-      const res = await fetch("/api/upload-video", { method: "POST", body: fd });
-      const data = await res.json();
-      if (!res.ok) return alert(data.detail || "Video transcription failed.");
+      try {
+        const fd = new FormData();
+        fd.append('file', input.files[0]);
+        fd.append('model_size', model);
+        const res = await fetch('/api/upload-video', { method: 'POST', body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Transcription failed.');
 
-      document.getElementById('videoOutput').value = data.content;
-      document.getElementById('vWords').innerText = "Words: " + data.word_count.toLocaleString();
-      document.getElementById('vTokens').innerText = "Tokens: " + data.est_tokens.toLocaleString();
-      document.getElementById('videoStatus').innerText = "✅ Transcription complete!";
-    }
-
-    async function convertToChunks(type) {
-      const boxId = type === 'files' ? 'filesOutput' : 'videoOutput';
-      const text = document.getElementById(boxId).value.trim();
-      if (!text) return alert("Generate content first.");
-
-      const fd = new FormData();
-      fd.append("text", text);
-      fd.append("source_name", type === 'files' ? 'filebundler_export' : 'video_transcript');
-
-      const res = await fetch("/api/chunk-text", { method: "POST", body: fd });
-      const data = await res.json();
-      document.getElementById(boxId).value = data.chunks_json;
-
-      if (type === 'files') {
-        filesChunksJson = data.chunks_json;
-        document.getElementById('pChunks').innerText = "Chunks: " + data.chunk_count;
-        document.getElementById('btnDlFilesChunks').disabled = false;
-      } else {
-        videoChunksJson = data.chunks_json;
-        document.getElementById('vChunks').innerText = "Chunks: " + data.chunk_count;
-        document.getElementById('btnDlVideoChunks').disabled = false;
+        sessionId = null;
+        projectName = 'video_transcript';
+        currentOutputText = data.content;
+        document.getElementById('outputPreview').value = currentOutputText;
+        status.innerText = `✅ Transcription complete (${data.word_count.toLocaleString()} words).`;
+        if (currentOutputFormat === 'chunks') await regenerateOutput();
+      } catch (err) {
+        status.innerText = '';
+        alert(err.message);
       }
     }
 
-    function downloadChunks(type) {
-      const content = type === 'files' ? filesChunksJson : videoChunksJson;
-      if (!content) return;
-      triggerDownload(content, type + "_rag_chunks.json", "application/json");
+    // Step 2: File Selection Logic
+    function updateModeButtons() {
+      document.getElementById('modeAiBtn').classList.toggle('active', currentSelectionMode === 'ai');
+      document.getElementById('modeAllBtn').classList.toggle('active', currentSelectionMode === 'all');
+      document.getElementById('modeCustomBtn').classList.toggle('active', currentSelectionMode === 'custom');
     }
 
-    function downloadFile(boxId, filename) {
-      const content = document.getElementById(boxId).value;
-      if (!content) return alert("Nothing to download.");
-      triggerDownload(content, filename, "text/markdown");
+    function applySelectionMode(mode) {
+      currentSelectionMode = mode;
+      updateModeButtons();
+      if (mode === 'ai') {
+        loadedFiles.forEach(f => f.selected = f.is_ai);
+      } else if (mode === 'all') {
+        loadedFiles.forEach(f => f.selected = true);
+      }
+      renderFileList();
+      regenerateOutput();
     }
 
-    function triggerDownload(content, filename, mime) {
-      const blob = new Blob([content], { type: mime });
-      const a = document.createElement("a");
+    function toggleSingleFile(index) {
+      currentSelectionMode = 'custom';
+      updateModeButtons();
+      loadedFiles[index].selected = !loadedFiles[index].selected;
+      renderFileList();
+      regenerateOutput();
+    }
+
+    function renderFileList() {
+      const container = document.getElementById('fileTreeContainer');
+      const query = document.getElementById('fileSearchInput').value.trim().toLowerCase();
+
+      if (!loadedFiles.length) {
+        container.innerHTML = '<div style="color:var(--muted); padding:10px;">No files loaded yet.</div>';
+        return;
+      }
+
+      let html = '';
+      let selCount = 0, totalWords = 0, totalTokens = 0;
+
+      loadedFiles.forEach((f, idx) => {
+        if (f.selected) {
+          selCount++;
+          totalWords += f.words;
+          totalTokens += f.tokens;
+        }
+        if (query && !f.rel_path.toLowerCase().includes(query)) return;
+
+        html += `
+          <div class="tree-row">
+            <label class="tree-left" style="cursor:pointer;">
+              <input type="checkbox" ${f.selected ? 'checked' : ''} onchange="toggleSingleFile(${idx})" />
+              <span>${f.rel_path}</span>
+              ${f.is_ai ? '<span class="ai-tag">AI Core</span>' : ''}
+            </label>
+            <span class="tree-meta">${f.words.toLocaleString()}w / ${f.tokens.toLocaleString()}t</span>
+          </div>
+        `;
+      });
+
+      container.innerHTML = html || '<div style="color:var(--muted); padding:10px;">No files match your search.</div>';
+      document.getElementById('liveSummaryBar').innerHTML = `
+        <span>Selected Files: ${selCount} / ${loadedFiles.length}</span>
+        <span>Words: ${totalWords.toLocaleString()}</span>
+        <span>Estimated Tokens: ~${totalTokens.toLocaleString()}</span>
+      `;
+    }
+
+    // Step 3: Output Format & Generation
+    function selectOutputFormat(fmt) {
+      currentOutputFormat = fmt;
+      ['md', 'chunks', 'tree', 'txt', 'zip'].forEach(f => {
+        document.getElementById('fmt' + f.charAt(0).toUpperCase() + f.slice(1)).classList.toggle('active', f === fmt);
+      });
+
+      const btn = document.getElementById('btnDownloadMain');
+      const labels = {
+        md: '⬇️ Download Markdown (.md)',
+        chunks: '⬇️ Download RAG Chunks (.json)',
+        tree: '⬇️ Download File Path Structure (.txt)',
+        txt: '⬇️ Download Plain Text (.txt)',
+        zip: '📁 Download Project Folder (.zip)'
+      };
+      btn.innerText = labels[fmt];
+      regenerateOutput();
+    }
+
+    async function regenerateOutput() {
+      const box = document.getElementById('outputPreview');
+
+      // Handle Video Transcript chunking when no file session exists
+      if (!sessionId) {
+        if (!currentOutputText) return;
+        if (currentOutputFormat === 'chunks') {
+          const fd = new FormData();
+          fd.append('text', currentOutputText);
+          fd.append('source_name', projectName);
+          const res = await fetch('/api/chunk-text', { method: 'POST', body: fd });
+          const data = await res.json();
+          box.value = data.chunks_json;
+        } else {
+          box.value = currentOutputText;
+        }
+        return;
+      }
+
+      const selectedPaths = loadedFiles.filter(f => f.selected).map(f => f.rel_path);
+      if (!selectedPaths.length) {
+        box.value = 'Select at least one file in Step 2 to generate output.';
+        return;
+      }
+
+      const fd = new FormData();
+      fd.append('session_id', sessionId);
+      fd.append('selected_paths', JSON.stringify(selectedPaths));
+      fd.append('output_format', currentOutputFormat);
+
+      const res = await fetch('/api/render-session', { method: 'POST', body: fd });
+      const data = await res.json();
+      if (res.ok) {
+        box.value = data.content;
+      }
+    }
+
+    async function downloadCurrentOutput() {
+      if (currentOutputFormat === 'zip') {
+        if (!sessionId) return showToast('Load a GitHub repository or files first.');
+        const selectedPaths = loadedFiles.filter(f => f.selected).map(f => f.rel_path);
+        if (!selectedPaths.length) return showToast('Select at least one file in Step 2.');
+
+        const fd = new FormData();
+        fd.append('session_id', sessionId);
+        fd.append('selected_paths', JSON.stringify(selectedPaths));
+        const res = await fetch('/api/download-session-zip', { method: 'POST', body: fd });
+        if (!res.ok) return alert('Could not create ZIP archive.');
+
+        const blob = await res.blob();
+        triggerDownloadBlob(blob, `${projectName}.zip`);
+        showToast('Project folder ZIP downloaded!');
+        return;
+      }
+
+      const text = document.getElementById('outputPreview').value;
+      if (!text) return showToast('Generate output in Steps 1 & 2 first.');
+
+      const extMap = {
+        md: [`${projectName}_ai_ready.md`, 'text/markdown'],
+        chunks: [`${projectName}_rag_chunks.json`, 'application/json'],
+        tree: [`${projectName}_file_paths.txt`, 'text/plain'],
+        txt: [`${projectName}_ai_ready.txt`, 'text/plain']
+      };
+      const [filename, mime] = extMap[currentOutputFormat];
+      triggerDownloadBlob(new Blob([text], { type: mime }), filename);
+      showToast(`Downloaded ${filename}`);
+    }
+
+    async function downloadUnbundledZip() {
+      const md = document.getElementById('unbundleMdInput').value.trim();
+      const name = document.getElementById('unbundleFolderName').value.trim() || 'Reconstructed_Project';
+      if (!md) return showToast('Paste bundled Markdown first.');
+
+      const fd = new FormData();
+      fd.append('markdown_text', md);
+      fd.append('project_name', name);
+      const res = await fetch('/api/unbundle-zip', { method: 'POST', body: fd });
+      if (!res.ok) {
+        const err = await res.json();
+        return alert(err.detail || 'Could not unbundle Markdown.');
+      }
+      const blob = await res.blob();
+      triggerDownloadBlob(blob, name.replace(/[^\\w\\-]+/g, '_') + '.zip');
+      showToast('Reconstructed folder ZIP downloaded!');
+    }
+
+    function triggerDownloadBlob(blob, filename) {
+      const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
       a.download = filename;
       a.click();
     }
 
-    function copyText(boxId) {
-      const el = document.getElementById(boxId);
-      if (!el.value) return;
-      navigator.clipboard.writeText(el.value);
-      alert("Copied to clipboard!");
+    function copyOutput() {
+      const text = document.getElementById('outputPreview').value;
+      if (!text) return showToast('Nothing to copy yet.');
+      navigator.clipboard.writeText(text);
+      showToast('Copied to clipboard!');
     }
   </script>
 </body>
 </html>
 """
+
+# In-memory session registry for active scanned repos/uploads
+SESSIONS: dict[str, dict] = {}
+
+
+def _cleanup_old_sessions(max_keep: int = 12):
+    while len(SESSIONS) > max_keep:
+        oldest_key = next(iter(SESSIONS))
+        info = SESSIONS.pop(oldest_key, {})
+        temp_dir = info.get("temp_dir")
+        if temp_dir and Path(temp_dir).exists():
+            shutil.rmtree(temp_dir, ignore_errors=True)
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -319,66 +739,212 @@ def home():
     return HTML_UI
 
 
-@app.post("/api/bundle-source")
-def api_bundle_source(source: str = Form(...), mode: str = Form("ai")):
-    temp_dir = None
+@app.post("/api/scan-github")
+def api_scan_github(source: str = Form(...)):
+    if not is_github_url(source):
+        raise HTTPException(status_code=400, detail="Please enter a valid public GitHub repository URL.")
+
     try:
-        if is_github_url(source):
-            root_path, temp_dir, display_name = download_github_repo(source)
-        else:
-            p = Path(source.strip().strip('"')).resolve()
-            if not p.exists():
-                raise HTTPException(status_code=400, detail="Local path not found.")
-            root_path = p
-            display_name = p.name
-
+        root_path, temp_dir, display_name = download_github_repo(source)
         metrics = scan_project_metrics(str(root_path))
-        valid_files = metrics["valid_files"]
-        target_files = (
-            valid_files
-            if mode == "all"
-            else [f for f in valid_files if is_ai_essential_file(f, root_path)]
-        )
-        if not target_files:
-            raise HTTPException(status_code=400, detail="No matching files found.")
+        if not metrics["valid_files"]:
+            shutil.rmtree(temp_dir, ignore_errors=True)
+            raise HTTPException(status_code=400, detail="No readable files found in this repository.")
 
-        return bundle_selected_files(
-            str(root_path),
-            target_files,
-            mode_label="All Data" if mode == "all" else "AI Required Data",
-            display_root_name=display_name,
-            text_cache=metrics["text_cache"],
-        )
+        session_id = temp_dir.name
+        files_meta = []
+        for fpath in metrics["valid_files"]:
+            rel_path = fpath.relative_to(root_path).as_posix()
+            w, t = metrics["file_stats"][fpath]
+            files_meta.append({
+                "rel_path": rel_path,
+                "words": w,
+                "tokens": t,
+                "is_ai": is_ai_essential_file(fpath, root_path),
+            })
+
+        SESSIONS[session_id] = {
+            "root_path": root_path,
+            "temp_dir": temp_dir,
+            "display_name": display_name,
+            "text_cache": metrics["text_cache"],
+        }
+        _cleanup_old_sessions()
+
+        return {
+            "session_id": session_id,
+            "project_name": display_name,
+            "files": files_meta,
+        }
     except HTTPException:
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
-    finally:
-        if temp_dir and temp_dir.exists():
-            shutil.rmtree(temp_dir, ignore_errors=True)
 
 
-@app.post("/api/upload-bundle")
-async def api_upload_bundle(files: list[UploadFile] = File(...)):
-    temp_dir = Path(tempfile.mkdtemp(prefix="fb_web_upload_"))
+@app.post("/api/scan-upload")
+async def api_scan_upload(files: list[UploadFile] = File(...)):
+    temp_dir = Path(tempfile.mkdtemp(prefix="fb_upload_"))
     try:
         for f in files:
-            dest = temp_dir / Path(f.filename).name
+            safe_name = Path(f.filename).name
+            dest = temp_dir / safe_name
             dest.write_bytes(await f.read())
 
         metrics = scan_project_metrics(str(temp_dir))
         if not metrics["valid_files"]:
-            raise HTTPException(status_code=400, detail="No supported files uploaded.")
+            shutil.rmtree(temp_dir, ignore_errors=True)
+            raise HTTPException(status_code=400, detail="No supported files were uploaded.")
 
-        return bundle_selected_files(
-            str(temp_dir),
-            metrics["valid_files"],
-            mode_label="Uploaded Files",
-            display_root_name="Uploaded_Bundle",
-            text_cache=metrics["text_cache"],
-        )
-    finally:
+        session_id = temp_dir.name
+        files_meta = []
+        for fpath in metrics["valid_files"]:
+            rel_path = fpath.relative_to(temp_dir).as_posix()
+            w, t = metrics["file_stats"][fpath]
+            files_meta.append({
+                "rel_path": rel_path,
+                "words": w,
+                "tokens": t,
+                "is_ai": True,
+            })
+
+        SESSIONS[session_id] = {
+            "root_path": temp_dir,
+            "temp_dir": temp_dir,
+            "display_name": "Uploaded_Bundle",
+            "text_cache": metrics["text_cache"],
+        }
+        _cleanup_old_sessions()
+
+        return {
+            "session_id": session_id,
+            "project_name": "Uploaded_Bundle",
+            "files": files_meta,
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
         shutil.rmtree(temp_dir, ignore_errors=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/render-session")
+def api_render_session(
+    session_id: str = Form(...),
+    selected_paths: str = Form(...),
+    output_format: str = Form("md"),
+):
+    session = SESSIONS.get(session_id)
+    if not session:
+        raise HTTPException(status_code=404, detail="Session expired. Please reload the source in Step 1.")
+
+    root_path: Path = session["root_path"]
+    rel_list: list[str] = json.loads(selected_paths)
+    target_files = [
+        (root_path / rel).resolve()
+        for rel in rel_list
+        if (root_path / rel).resolve().is_file()
+    ]
+
+    if output_format == "tree":
+        tree_str = generate_tree_from_files(
+            root_path,
+            target_files,
+            display_root_name=session["display_name"],
+        )
+        flat_paths = "\n".join(p.relative_to(root_path).as_posix() for p in sorted(target_files))
+        content = (
+            f"# FOLDER & FILE PATH STRUCTURE: {session['display_name']}\n"
+            f"# Selected Files: {len(target_files)}\n\n"
+            f"## VISUAL TREE\n{tree_str}\n\n"
+            f"## FLAT FILE PATHS\n{flat_paths}"
+        )
+        return {"content": content}
+
+    if output_format == "chunks":
+        chunks_json = build_rag_chunks_json(
+            str(root_path),
+            target_files,
+            text_cache=session["text_cache"],
+        )
+        return {"content": chunks_json}
+
+    if output_format == "zip":
+        tree_str = generate_tree_from_files(
+            root_path,
+            target_files,
+            display_root_name=session["display_name"],
+        )
+        return {
+            "content": (
+                f"Ready to download ZIP archive for '{session['display_name']}' "
+                f"containing {len(target_files)} selected files:\n\n{tree_str}\n\n"
+                "Click '📁 Download Project Folder (.zip)' below to save it."
+            )
+        }
+
+    # Default: 'md' or 'txt'
+    res = bundle_selected_files(
+        str(root_path),
+        target_files,
+        mode_label="Selected Files",
+        display_root_name=session["display_name"],
+        text_cache=session["text_cache"],
+    )
+    return {"content": res["content"]}
+
+
+@app.post("/api/download-session-zip")
+def api_download_session_zip(session_id: str = Form(...), selected_paths: str = Form(...)):
+    session = SESSIONS.get(session_id)
+    if not session:
+        raise HTTPException(status_code=404, detail="Session expired. Please reload the source.")
+
+    root_path: Path = session["root_path"]
+    rel_list: list[str] = json.loads(selected_paths)
+    folder_prefix = session["display_name"].replace("/", "_")
+
+    zip_buf = io.BytesIO()
+    with zipfile.ZipFile(zip_buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        for rel in rel_list:
+            fpath = (root_path / rel).resolve()
+            if fpath.is_file() and root_path in fpath.parents:
+                zf.write(fpath, arcname=f"{folder_prefix}/{rel}")
+
+    return Response(
+        content=zip_buf.getvalue(),
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{folder_prefix}.zip"'},
+    )
+
+
+@app.post("/api/unbundle-zip")
+def api_unbundle_zip(markdown_text: str = Form(...), project_name: str = Form("Reconstructed_Project")):
+    pattern = re.compile(
+        r"^###\s+`([^`]+)`\s*\r?\n```[^\r\n]*\r?\n(.*?)\r?\n```",
+        re.MULTILINE | re.DOTALL,
+    )
+    matches = pattern.findall(markdown_text)
+    if not matches:
+        raise HTTPException(
+            status_code=400,
+            detail="No valid FileBundler file blocks (### `path/to/file` + code block) found.",
+        )
+
+    safe_root = re.sub(r"[^\w\-]+", "_", project_name).strip() or "Reconstructed_Project"
+    zip_buf = io.BytesIO()
+    with zipfile.ZipFile(zip_buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        for rel_str, code_body in matches:
+            clean_rel = rel_str.strip().lstrip("/\\")
+            if ".." in Path(clean_rel).parts:
+                continue
+            zf.writestr(f"{safe_root}/{clean_rel}", code_body + "\n")
+
+    return Response(
+        content=zip_buf.getvalue(),
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{safe_root}.zip"'},
+    )
 
 
 @app.post("/api/extract-video-url")
@@ -391,7 +957,7 @@ def api_extract_video_url(url: str = Form(...), model_size: str = Form("base")):
 
 @app.post("/api/upload-video")
 async def api_upload_video(file: UploadFile = File(...), model_size: str = Form("base")):
-    temp_dir = Path(tempfile.mkdtemp(prefix="fb_web_vid_"))
+    temp_dir = Path(tempfile.mkdtemp(prefix="fb_vid_"))
     try:
         dest = temp_dir / Path(file.filename).name
         dest.write_bytes(await file.read())
@@ -410,5 +976,4 @@ def api_chunk_text(text: str = Form(...), source_name: str = Form("export")):
 
 
 if __name__ == "__main__":
-    # 0.0.0.0 allows both your PC Chrome and your phone Chrome on Wi-Fi to connect
     uvicorn.run(app, host="0.0.0.0", port=8000)
