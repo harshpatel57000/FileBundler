@@ -899,7 +899,11 @@ def sitemap_xml():
 </urlset>"""
     return Response(content=content, media_type="application/xml")
 
+@app.get("/google25945c504d7eba34.html", response_class=HTMLResponse)
+def google_verification():
+    return "google-site-verification: google25945c504d7eba34.html"
 
+    
 @app.post("/api/scan-github")
 def api_scan_github(source: str = Form(...)):
     if not is_github_url(source):
