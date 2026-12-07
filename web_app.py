@@ -32,14 +32,14 @@ HTML_UI = """<!DOCTYPE html>
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>FileBundler — GitHub Repo to AI Markdown, RAG Chunks &amp; Video Transcript Tool</title>
-  <meta name="description" content="FileBundler converts GitHub repositories, PDFs, Word/Excel documents, images (OCR), and Instagram Reels or videos into clean AI-ready Markdown, RAG JSON chunks, and folder path trees." />
-  <meta name="keywords" content="FileBundler, File Bundler, GitHub repo to Markdown, code to AI prompt, RAG chunking tool, PDF to Markdown, video transcript extractor, folder structure generator, LLM context builder" />
+  <title>FileBundler — GitHub Repo &amp; Folder to AI Markdown, RAG Chunks &amp; Video Transcript Tool</title>
+  <meta name="description" content="FileBundler converts GitHub repositories, complete local folders, ZIP projects, PDFs, Word/Excel documents, images (OCR), and Instagram Reels or videos into clean AI-ready Markdown, RAG JSON chunks, and folder path trees." />
+  <meta name="keywords" content="FileBundler, File Bundler, folder to Markdown, GitHub repo to Markdown, code to AI prompt, RAG chunking tool, PDF to Markdown, video transcript extractor, folder structure generator, LLM context builder" />
   <meta name="robots" content="index, follow" />
 
   <!-- Open Graph / Social Preview -->
   <meta property="og:title" content="FileBundler — Universal Data-to-AI Studio" />
-  <meta property="og:description" content="Turn GitHub repos, documents, images, and videos into AI-ready Markdown, RAG JSON chunks, or project ZIPs in 3 simple steps." />
+  <meta property="og:description" content="Turn GitHub repos, complete project folders, documents, images, and videos into AI-ready Markdown, RAG JSON chunks, or project ZIPs in 3 simple steps." />
   <meta property="og:url" content="https://filebundler.onrender.com" />
   <meta property="og:type" content="website" />
 
@@ -197,7 +197,7 @@ HTML_UI = """<!DOCTYPE html>
     button.primary:hover:not(:disabled) { background: var(--emerald-hover); }
     button:disabled { opacity: 0.45; cursor: not-allowed; }
 
-    /* Drop Zone */
+    /* Drop Zone & Upload Actions */
     .drop-area {
       background: var(--surface); border-radius: 12px; padding: 22px;
       text-align: center; cursor: pointer; border: 2px dashed #9DB5A6;
@@ -205,6 +205,9 @@ HTML_UI = """<!DOCTYPE html>
     }
     .drop-area:hover, .drop-area.dragover {
       background: var(--mint-bg); border-color: var(--emerald);
+    }
+    .upload-btn-row {
+      display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 12px;
     }
 
     /* Step 2: File Selection Controls */
@@ -290,13 +293,14 @@ HTML_UI = """<!DOCTYPE html>
   <main id="welcomePage" class="welcome-wrap">
     <div class="welcome-hero">
       <span class="welcome-pill">Universal Data-to-AI Studio</span>
-      <h1>Bundle Code, Docs &amp; Videos into Clean AI-Ready Context</h1>
+      <h1>Bundle Code, Folders &amp; Videos into Clean AI-Ready Context</h1>
       <p>
-        FileBundler converts public GitHub repositories, PDFs, Office documents, images, and video transcripts
-        into structured Markdown, RAG chunks, file path trees, or downloadable project folders in seconds.
+        FileBundler converts public GitHub repositories, complete local project folders, ZIP files, PDFs, Office documents,
+        and video transcripts into structured Markdown, RAG chunks, or file path trees in seconds.
       </p>
 
       <div class="keyword-strip">
+        <span class="kw-badge">Complete Folder Upload</span>
         <span class="kw-badge">GitHub Repo to Markdown</span>
         <span class="kw-badge">Code to AI Prompt</span>
         <span class="kw-badge">RAG JSON Chunking</span>
@@ -304,20 +308,19 @@ HTML_UI = """<!DOCTYPE html>
         <span class="kw-badge">Image OCR</span>
         <span class="kw-badge">Video &amp; Reel Transcripts</span>
         <span class="kw-badge">File Path Structure Tree</span>
-        <span class="kw-badge">Markdown to Folder ZIP</span>
       </div>
 
       <div class="welcome-cta-row">
         <button class="primary btn-lg" onclick="enterStudio('github')">Start Bundling Now →</button>
-        <button class="btn-lg" onclick="enterStudio('files')">Upload Files &amp; Docs</button>
+        <button class="btn-lg" onclick="enterStudio('files')">Upload Folder or Files</button>
       </div>
     </div>
 
     <div class="welcome-features">
       <div class="wf-card">
-        <div class="wf-icon">🌐</div>
-        <h3>GitHub &amp; Smart AI Filter</h3>
-        <p>Load any public GitHub repo, pick specific files with checkboxes, and trim token usage automatically.</p>
+        <div class="wf-icon">📁</div>
+        <h3>Complete Folder &amp; GitHub</h3>
+        <p>Select an entire local folder, drop a .zip project, or paste a GitHub link while keeping full directory paths.</p>
       </div>
       <div class="wf-card">
         <div class="wf-icon">📄</div>
@@ -342,7 +345,7 @@ HTML_UI = """<!DOCTYPE html>
   <!-- ========================================================= -->
   <div id="studioPage" class="hidden">
     <section class="hero">
-      <h1>Turn Any Project, Document, or Video into AI-Ready Data</h1>
+      <h1>Turn Any Project, Folder, Document, or Video into AI-Ready Data</h1>
       <p>Follow the 3 guided steps below—no technical setup required.</p>
     </section>
 
@@ -352,7 +355,7 @@ HTML_UI = """<!DOCTYPE html>
         <span class="step-badge">Step 1</span>
         <div>
           <h2 class="step-title">What do you want to add?</h2>
-          <p class="step-sub">Choose your source type below and load your files or link.</p>
+          <p class="step-sub">Choose your source type below and load your folder, files, or link.</p>
         </div>
       </div>
 
@@ -362,8 +365,8 @@ HTML_UI = """<!DOCTYPE html>
           <span class="choice-desc">Paste any public GitHub project link</span>
         </div>
         <div class="choice-pill" id="srcFiles" onclick="selectSourceType('files')">
-          <span class="choice-title">📄 Local Files &amp; Docs</span>
-          <span class="choice-desc">Upload PDFs, Word, Excel, Images, or Code</span>
+          <span class="choice-title">📁 Local Folder, ZIP &amp; Docs</span>
+          <span class="choice-desc">Upload a complete folder, .zip, PDFs, Office, or Code</span>
         </div>
         <div class="choice-pill" id="srcVideo" onclick="selectSourceType('video')">
           <span class="choice-title">🎬 Video or Insta Reel</span>
@@ -381,12 +384,17 @@ HTML_UI = """<!DOCTYPE html>
         <button class="primary" id="btnLoadGithub" onclick="loadGithub()">Load Repository →</button>
       </div>
 
-      <!-- Input Panel B: Upload Files -->
+      <!-- Input Panel B: Upload Complete Folder or Files -->
       <div id="panelFiles" class="hidden">
-        <div class="drop-area" id="dropZone" onclick="document.getElementById('localFilesInput').click()">
-          <strong>📂 Click here to choose files — or drag &amp; drop them here</strong>
-          <div style="font-size:12.5px; color:var(--muted); margin-top:4px;">Supports .pdf, .docx, .xlsx, .png/.jpg (OCR), .py, .java, .dart, .js, .md, and more</div>
-          <input type="file" id="localFilesInput" multiple class="hidden" onchange="uploadLocalFiles()" />
+        <div class="drop-area" id="dropZone">
+          <strong>📂 Drag &amp; drop an entire folder, .zip archive, or multiple files right here</strong>
+          <div style="font-size:12.5px; color:var(--muted); margin-top:4px;">Preserves full subfolder paths across code, .zip, .pdf, .docx, .xlsx, .png/.jpg (OCR), and .md</div>
+          <div class="upload-btn-row">
+            <button type="button" class="primary" onclick="document.getElementById('localFolderInput').click()">📁 Choose Complete Folder</button>
+            <button type="button" onclick="document.getElementById('localFilesInput').click()">📄 Choose Individual Files / .zip</button>
+          </div>
+          <input type="file" id="localFolderInput" webkitdirectory directory multiple class="hidden" onchange="uploadFromInput(this)" />
+          <input type="file" id="localFilesInput" multiple class="hidden" onchange="uploadFromInput(this)" />
         </div>
       </div>
 
@@ -433,12 +441,12 @@ HTML_UI = """<!DOCTYPE html>
         <button class="mode-btn active" id="modeAiBtn" onclick="applySelectionMode('ai')">⚡ Smart AI Filter (Recommended)</button>
         <button class="mode-btn" id="modeAllBtn" onclick="applySelectionMode('all')">📦 Include Everything</button>
         <button class="mode-btn" id="modeCustomBtn" onclick="applySelectionMode('custom')">☑️ Pick Specific Files Manually</button>
-        <input type="text" id="fileSearchInput" placeholder="🔍 Filter files by name..." oninput="renderFileList()" style="max-width:260px; padding:8px 12px;" />
+        <input type="text" id="fileSearchInput" placeholder="🔍 Filter files by name or folder..." oninput="renderFileList()" style="max-width:260px; padding:8px 12px;" />
       </div>
 
       <div class="tree-container" id="fileTreeContainer">
         <div style="color:var(--muted); font-size:13.5px; padding:12px;">
-          Load a GitHub repository or upload files in <strong>Step 1</strong> to see and select your files here.
+          Load a GitHub repository, complete folder, or files in <strong>Step 1</strong> to see and select your files here.
         </div>
       </div>
 
@@ -503,6 +511,16 @@ HTML_UI = """<!DOCTYPE html>
     let loadedFiles = [];
     let currentOutputText = '';
 
+    const IGNORED_DIRS = new Set([
+      '.git', 'node_modules', '__pycache__', '.venv', 'venv', 'env',
+      'build', 'dist', '.next', '.gradle', '.idea', '.vscode', 'target', 'bin', 'obj'
+    ]);
+
+    function isIgnoredClientPath(relPath) {
+      const parts = relPath.split('/');
+      return parts.some(part => IGNORED_DIRS.has(part) || (part.startsWith('.') && part !== '.github' && part !== '.env.example'));
+    }
+
     function showToast(msg) {
       const t = document.getElementById('toast');
       t.innerText = msg;
@@ -538,18 +556,113 @@ HTML_UI = """<!DOCTYPE html>
       document.getElementById('step2Section').classList.toggle('hidden', type === 'video' || type === 'unbundle');
     }
 
-    // Drag & drop support
+    // Recursive Folder & File Drag-and-Drop Support
     const dropZone = document.getElementById('dropZone');
     dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
     dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
-    dropZone.addEventListener('drop', e => {
+    dropZone.addEventListener('drop', async e => {
       e.preventDefault();
       dropZone.classList.remove('dragover');
+
+      const items = e.dataTransfer.items;
+      if (items && items.length && items[0].webkitGetAsEntry) {
+        const collected = [];
+        const traverseEntry = async (entry, prefix = '') => {
+          if (entry.isFile) {
+            const file = await new Promise(res => entry.file(res));
+            const relPath = prefix ? `${prefix}/${file.name}` : file.name;
+            if (!isIgnoredClientPath(relPath)) {
+              collected.push({ file, relPath });
+            }
+          } else if (entry.isDirectory) {
+            if (IGNORED_DIRS.has(entry.name) || (entry.name.startsWith('.') && entry.name !== '.github')) return;
+            const reader = entry.createReader();
+            const readBatch = () => new Promise(res => reader.readEntries(res));
+            let entries = [];
+            let batch;
+            do {
+              batch = await readBatch();
+              entries = entries.concat(batch);
+            } while (batch.length > 0);
+
+            const nextPrefix = prefix ? `${prefix}/${entry.name}` : entry.name;
+            for (const child of entries) {
+              await traverseEntry(child, nextPrefix);
+            }
+          }
+        };
+
+        for (let i = 0; i < items.length; i++) {
+          const entry = items[i].webkitGetAsEntry();
+          if (entry) await traverseEntry(entry, '');
+        }
+        if (collected.length) {
+          await sendFileEntries(collected);
+          return;
+        }
+      }
+
       if (e.dataTransfer.files.length) {
-        document.getElementById('localFilesInput').files = e.dataTransfer.files;
-        uploadLocalFiles();
+        const list = Array.from(e.dataTransfer.files).map(f => ({
+          file: f,
+          relPath: f.webkitRelativePath || f.name
+        }));
+        await sendFileEntries(list);
       }
     });
+
+    async function uploadFromInput(inputEl) {
+      if (!inputEl.files.length) return;
+      const list = [];
+      for (const f of inputEl.files) {
+        const relPath = (f.webkitRelativePath || f.name).replace(/\\\\/g, '/');
+        if (!isIgnoredClientPath(relPath)) {
+          list.push({ file: f, relPath });
+        }
+      }
+      inputEl.value = '';
+      await sendFileEntries(list);
+    }
+
+    async function sendFileEntries(fileEntries) {
+      if (!fileEntries.length) {
+        return showToast('No valid non-ignored files found in that folder.');
+      }
+
+      const status = document.getElementById('step1Status');
+      status.innerText = `⏳ Uploading & scanning ${fileEntries.length} file(s) with folder structure...`;
+
+      try {
+        const fd = new FormData();
+        const relPaths = [];
+        for (const item of fileEntries) {
+          fd.append('files', item.file, item.file.name);
+          relPaths.push(item.relPath);
+        }
+        fd.append('rel_paths', JSON.stringify(relPaths));
+
+        const res = await fetch('/api/scan-upload', { method: 'POST', body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Upload failed.');
+
+        sessionId = data.session_id;
+        projectName = data.project_name || 'Uploaded_Folder';
+        loadedFiles = data.files.map(f => ({ ...f, selected: f.is_ai }));
+        if (!loadedFiles.some(f => f.selected)) {
+          loadedFiles.forEach(f => f.selected = true);
+          currentSelectionMode = 'all';
+        } else {
+          currentSelectionMode = 'ai';
+        }
+        updateModeButtons();
+        renderFileList();
+        status.innerText = `✅ Loaded '${projectName}' (${loadedFiles.length} valid files found).`;
+        await regenerateOutput();
+      } catch (err) {
+        status.innerText = '';
+        alert(err.message);
+      }
+    }
 
     // Load GitHub Repo
     async function loadGithub() {
@@ -581,35 +694,6 @@ HTML_UI = """<!DOCTYPE html>
         alert(err.message);
       } finally {
         btn.disabled = false;
-      }
-    }
-
-    // Upload Local Files
-    async function uploadLocalFiles() {
-      const input = document.getElementById('localFilesInput');
-      if (!input.files.length) return;
-
-      const status = document.getElementById('step1Status');
-      status.innerText = `⏳ Scanning & converting ${input.files.length} uploaded file(s)...`;
-
-      try {
-        const fd = new FormData();
-        for (const f of input.files) fd.append('files', f);
-        const res = await fetch('/api/scan-upload', { method: 'POST', body: fd });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.detail || 'Upload failed.');
-
-        sessionId = data.session_id;
-        projectName = 'Uploaded_Bundle';
-        loadedFiles = data.files.map(f => ({ ...f, selected: true }));
-        currentSelectionMode = 'all';
-        updateModeButtons();
-        renderFileList();
-        status.innerText = `✅ Converted ${loadedFiles.length} file(s).`;
-        await regenerateOutput();
-      } catch (err) {
-        status.innerText = '';
-        alert(err.message);
       }
     }
 
@@ -798,7 +882,7 @@ HTML_UI = """<!DOCTYPE html>
 
     async function downloadCurrentOutput() {
       if (currentOutputFormat === 'zip') {
-        if (!sessionId) return showToast('Load a GitHub repository or files first.');
+        if (!sessionId) return showToast('Load a GitHub repository or folder first.');
         const selectedPaths = loadedFiles.filter(f => f.selected).map(f => f.rel_path);
         if (!selectedPaths.length) return showToast('Select at least one file in Step 2.');
 
@@ -876,6 +960,16 @@ def _cleanup_old_sessions(max_keep: int = 12):
             shutil.rmtree(temp_dir, ignore_errors=True)
 
 
+def _safe_rel_path(raw_path: str) -> Path | None:
+    clean = raw_path.replace("\\", "/").strip().lstrip("/")
+    if not clean:
+        return None
+    parts = [p for p in Path(clean).parts if p not in ("", ".", "..")]
+    if not parts:
+        return None
+    return Path(*parts)
+
+
 @app.get("/", response_class=HTMLResponse)
 def home():
     return HTML_UI
@@ -899,11 +993,12 @@ def sitemap_xml():
 </urlset>"""
     return Response(content=content, media_type="application/xml")
 
+
 @app.get("/google25945c504d7eba34.html", response_class=HTMLResponse)
 def google_verification():
     return "google-site-verification: google25945c504d7eba34.html"
 
-    
+
 @app.post("/api/scan-github")
 def api_scan_github(source: str = Form(...)):
     if not is_github_url(source):
@@ -948,42 +1043,84 @@ def api_scan_github(source: str = Form(...)):
 
 
 @app.post("/api/scan-upload")
-async def api_scan_upload(files: list[UploadFile] = File(...)):
+async def api_scan_upload(
+    files: list[UploadFile] = File(...),
+    rel_paths: str = Form("[]"),
+):
     temp_dir = Path(tempfile.mkdtemp(prefix="fb_upload_"))
     try:
-        for f in files:
-            safe_name = Path(f.filename).name
-            dest = temp_dir / safe_name
-            dest.write_bytes(await f.read())
+        parsed_paths: list[str] = json.loads(rel_paths) if rel_paths else []
+        top_folders: set[str] = set()
 
-        metrics = scan_project_metrics(str(temp_dir))
+        for idx, f in enumerate(files):
+            raw_rel = parsed_paths[idx] if idx < len(parsed_paths) else (f.filename or f"file_{idx}")
+            safe_rel = _safe_rel_path(raw_rel)
+            if not safe_rel:
+                continue
+
+            data = await f.read()
+
+            # Automatically extract uploaded .zip archives while preserving folder structure
+            if len(files) == 1 and safe_rel.suffix.lower() == ".zip":
+                with zipfile.ZipFile(io.BytesIO(data)) as zf:
+                    for member in zf.infolist():
+                        if member.is_dir():
+                            continue
+                        member_rel = _safe_rel_path(member.filename)
+                        if not member_rel:
+                            continue
+                        if len(member_rel.parts) > 1:
+                            top_folders.add(member_rel.parts[0])
+                        out_file = temp_dir / member_rel
+                        out_file.parent.mkdir(parents=True, exist_ok=True)
+                        out_file.write_bytes(zf.read(member))
+                continue
+
+            if len(safe_rel.parts) > 1:
+                top_folders.add(safe_rel.parts[0])
+
+            dest = temp_dir / safe_rel
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(data)
+
+        # If all files share a single top-level folder (e.g., uploading "MyProject/..."), use it as root
+        scan_root = temp_dir
+        display_name = "Uploaded_Bundle"
+        if len(top_folders) == 1:
+            single_folder = next(iter(top_folders))
+            candidate = temp_dir / single_folder
+            if candidate.is_dir():
+                scan_root = candidate
+                display_name = single_folder
+
+        metrics = scan_project_metrics(str(scan_root))
         if not metrics["valid_files"]:
             shutil.rmtree(temp_dir, ignore_errors=True)
-            raise HTTPException(status_code=400, detail="No supported files were uploaded.")
+            raise HTTPException(status_code=400, detail="No supported files were found in the uploaded folder or files.")
 
         session_id = temp_dir.name
         files_meta = []
         for fpath in metrics["valid_files"]:
-            rel_path = fpath.relative_to(temp_dir).as_posix()
+            rel_path = fpath.relative_to(scan_root).as_posix()
             w, t = metrics["file_stats"][fpath]
             files_meta.append({
                 "rel_path": rel_path,
                 "words": w,
                 "tokens": t,
-                "is_ai": True,
+                "is_ai": is_ai_essential_file(fpath, scan_root),
             })
 
         SESSIONS[session_id] = {
-            "root_path": temp_dir,
+            "root_path": scan_root,
             "temp_dir": temp_dir,
-            "display_name": "Uploaded_Bundle",
+            "display_name": display_name,
             "text_cache": metrics["text_cache"],
         }
         _cleanup_old_sessions()
 
         return {
             "session_id": session_id,
-            "project_name": "Uploaded_Bundle",
+            "project_name": display_name,
             "files": files_meta,
         }
     except HTTPException:
